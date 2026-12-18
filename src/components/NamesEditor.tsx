@@ -39,7 +39,7 @@ export const NamesEditor: React.FC<NamesEditorProps> = ({
   const countNotice =
     count === 0
       ? 'Add names to generate cards'
-      : `${count} names`;
+      : `${count} guns`;
 
   return (
     <div className="space-y-5">
@@ -61,7 +61,7 @@ export const NamesEditor: React.FC<NamesEditorProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-zinc-900">
-              Names List<span className="font-mono text-zinc-500 tabular-nums">({count})</span>
+              Guns List<span className="font-mono text-zinc-500 tabular-nums">({count})</span>
             </h3>
             <p className="text-xs text-zinc-500">{countNotice}</p>
           </div>
@@ -129,7 +129,7 @@ export const NamesEditor: React.FC<NamesEditorProps> = ({
           <div className="mt-3 max-h-[300px] divide-y divide-zinc-200 overflow-y-auto rounded-xl border border-zinc-200 bg-white">
             {parsedNames.length === 0 ? (
               <div className="px-4 py-8 text-center text-xs text-zinc-500">
-                No names entered yet.
+                No gun names entered yet.
               </div>
             ) : (
               parsedNames.map((name, idx) => (

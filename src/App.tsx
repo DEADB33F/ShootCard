@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -16,6 +16,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { CloudBackupSection } from './components/CloudBackupSection';
 import { DuplicateDateModal } from './components/DuplicateDateModal';
 import { NamesEditor } from './components/NamesEditor';
 import { PrintConfirmModal } from './components/PrintConfirmModal';
@@ -49,14 +50,20 @@ import {
   parseNamesList,
   resolvePrintPages,
 } from './utils/cardLogic';
+import {
+  buildBackupPayload,
+  type GameCardBackupPayload,
+  idbDelete,
+  idbSet,
+  loadWithMigration,
+  parseBackupJson,
+  STORAGE_KEYS,
+} from './utils/storage';
 
-const DRAFT_STORAGE_KEY = 'cardpress_current_draft_v1';
-const TEMPLATES_STORAGE_KEY = 'cardpress_saved_templates_v1';
-const EDITING_ID_STORAGE_KEY = 'cardpress_editing_saved_id_v1';
 const ALL_SEASONS = '__all__';
 
-type StudioTab = 'bag' | 'names' | 'setup';
-type MobileView = 'bag' | 'names' | 'preview' | 'settings';
+type StudioTab = 'bag' | 'guns' | 'setup';
+type MobileView = 'bag' | 'guns' | 'preview' | 'settings';
 
 function normalizePaperPreset(raw: unknown): PaperPresetId {
   if (raw === 'a6' || raw === 'a6_flat') return 'a6';
@@ -105,7 +112,7 @@ function sanitizeDraft(rawDraft: Partial<CardDraft>): CardDraft {
 
 function loadInitialDraft(): CardDraft {
   try {
-    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEYS.DRAFT);
     if (!raw) return DEFAULT_CARD_DRAFT;
     const parsed = JSON.parse(raw) as Partial<CardDraft>;
     if (!Array.isArray(parsed.quarryItems)) {
@@ -117,19 +124,22 @@ function loadInitialDraft(): CardDraft {
   }
 }
 
+function sanitizeTemplates(input: unknown): SavedTemplate[] {
+  if (!Array.isArray(input)) return [];
+  return (input as SavedTemplate[])
+    .filter((t) => t && t.draft && Array.isArray(t.draft.quarryItems))
+    .map((t) => ({
+      ...t,
+      season: typeof t.season === 'string' && t.season.trim() ? t.season.trim() : undefined,
+      draft: sanitizeDraft(t.draft),
+    }));
+}
+
 function loadSavedTemplates(): SavedTemplate[] {
   try {
-    const raw = localStorage.getItem(TEMPLATES_STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEYS.TEMPLATES);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as SavedTemplate[];
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((t) => t && t.draft && Array.isArray(t.draft.quarryItems))
-      .map((t) => ({
-        ...t,
-        season: typeof t.season === 'string' && t.season.trim() ? t.season.trim() : undefined,
-        draft: sanitizeDraft(t.draft),
-      }));
+    return sanitizeTemplates(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -137,7 +147,7 @@ function loadSavedTemplates(): SavedTemplate[] {
 
 function loadInitialEditingId(): string | null {
   try {
-    const id = localStorage.getItem(EDITING_ID_STORAGE_KEY);
+    const id = localStorage.getItem(STORAGE_KEYS.EDITING_ID);
     return id && id.trim().length > 0 ? id : null;
   } catch {
     return null;
@@ -176,32 +186,68 @@ export default function App() {
     return seasons[0] ?? current;
   });
 
-  // Persist last-used draft immediately whenever any field changes
+  const [pendingBackup, setPendingBackup] = useState<GameCardBackupPayload | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const storageReadyRef = useRef<boolean>(false);
+
+  // Hydrate & automatically migrate legacy localStorage data into IndexedDB once on mount
   useEffect(() => {
-    try {
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
-    } catch {
-      // Ignore storage quota errors
-    }
+    let active = true;
+    void (async () => {
+      const [migratedDraft, migratedTemplates, migratedEditingId] = await Promise.all([
+        loadWithMigration<Partial<CardDraft>>(STORAGE_KEYS.DRAFT),
+        loadWithMigration<SavedTemplate[]>(STORAGE_KEYS.TEMPLATES),
+        loadWithMigration<string>(STORAGE_KEYS.EDITING_ID, (raw) => raw.trim() || undefined),
+      ]);
+      if (!active) return;
+
+      if (migratedDraft && Array.isArray(migratedDraft.quarryItems)) {
+        setDraft(sanitizeDraft(migratedDraft));
+      }
+      if (migratedTemplates !== undefined) {
+        const sanitized = sanitizeTemplates(migratedTemplates);
+        setSavedTemplates(sanitized);
+        const current = getCurrentSeason();
+        if (sanitized.some((t) => getTemplateSeason(t) === current)) {
+          setSelectedSeasonFilter(current);
+        } else {
+          const seasons = listAvailableSeasons(sanitized);
+          if (seasons[0]) setSelectedSeasonFilter(seasons[0]);
+        }
+      }
+      if (migratedEditingId !== undefined) {
+        setEditingSavedDayId(
+          typeof migratedEditingId === 'string' && migratedEditingId.trim().length > 0
+            ? migratedEditingId
+            : null
+        );
+      }
+
+      storageReadyRef.current = true;
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist last-used draft to IndexedDB whenever any field changes
+  useEffect(() => {
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.DRAFT, draft);
   }, [draft]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(savedTemplates));
-    } catch {
-      // Ignore storage quota errors
-    }
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.TEMPLATES, savedTemplates);
   }, [savedTemplates]);
 
   useEffect(() => {
-    try {
-      if (editingSavedDayId) {
-        localStorage.setItem(EDITING_ID_STORAGE_KEY, editingSavedDayId);
-      } else {
-        localStorage.removeItem(EDITING_ID_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage errors
+    if (!storageReadyRef.current) return;
+    if (editingSavedDayId) {
+      void idbSet(STORAGE_KEYS.EDITING_ID, editingSavedDayId);
+    } else {
+      void idbDelete(STORAGE_KEYS.EDITING_ID);
     }
   }, [editingSavedDayId]);
 
@@ -316,7 +362,7 @@ export default function App() {
         : [
             {
               copyNumber: 1,
-              recipientName: 'No names listed',
+              recipientName: 'No gun names listed',
               orderedNames: [],
             },
           ],
@@ -379,7 +425,7 @@ export default function App() {
       season,
       draft,
     };
-    setSavedTemplates((prev) => [next, ...prev].slice(0, 250));
+    setSavedTemplates((prev) => [next, ...prev].slice(0, 5000));
     setEditingSavedDayId(next.id);
     if (effectiveSeasonFilter !== ALL_SEASONS && effectiveSeasonFilter !== season) {
       setSelectedSeasonFilter(season);
@@ -387,6 +433,74 @@ export default function App() {
     setDraftSeasonOverride('');
     setDuplicateMatches([]);
     setSaveNotice(`Saved "${label}" (${season})`);
+  };
+
+  const handleExportBackup = () => {
+    setBackupError(null);
+    const payload = buildBackupPayload(draft, savedTemplates);
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `gamecard-backup-${dateStamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setSaveNotice(`Exported ${savedTemplates.length} saved days`);
+  };
+
+  const handleBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBackupError(null);
+    try {
+      const text = await file.text();
+      const parsed = parseBackupJson(text);
+      setPendingBackup(parsed);
+    } catch (err) {
+      setPendingBackup(null);
+      setBackupError(err instanceof Error ? err.message : 'Unable to read backup file.');
+    }
+  };
+
+  const applyPendingBackup = (mode: 'merge' | 'replace') => {
+    if (!pendingBackup) return;
+    const incoming = sanitizeTemplates(pendingBackup.savedTemplates);
+
+    if (mode === 'replace') {
+      setSavedTemplates(incoming);
+      setEditingSavedDayId(null);
+      if (pendingBackup.currentDraft) {
+        setDraft(sanitizeDraft(pendingBackup.currentDraft));
+      }
+      setSaveNotice(`Restored ${incoming.length} saved days`);
+    } else {
+      setSavedTemplates((prev) => {
+        const byId = new Map<string, SavedTemplate>();
+        for (const tpl of incoming) {
+          byId.set(tpl.id, tpl);
+        }
+        for (const tpl of prev) {
+          if (!byId.has(tpl.id)) {
+            byId.set(tpl.id, tpl);
+          }
+        }
+        return Array.from(byId.values());
+      });
+      setSaveNotice(`Merged ${incoming.length} saved days`);
+    }
+
+    const targetSeasons = listAvailableSeasons(incoming);
+    if (targetSeasons.length > 0 && selectedSeasonFilter !== ALL_SEASONS) {
+      const current = getCurrentSeason();
+      setSelectedSeasonFilter(targetSeasons.includes(current) ? current : targetSeasons[0]);
+    }
+    setPendingBackup(null);
+    setBackupError(null);
   };
 
   const handleSaveNewDay = () => {
@@ -504,7 +618,7 @@ export default function App() {
     setDesktopTab(tab);
     const viewMap: Record<StudioTab, MobileView> = {
       bag: 'bag',
-      names: 'names',
+      guns: 'guns',
       setup: 'settings',
     };
     setMobileView(viewMap[tab]);
@@ -553,7 +667,7 @@ export default function App() {
       </div>
 
       <div className="border-t border-zinc-200 pt-5">
-        <span className="block text-sm font-semibold text-zinc-900">Typography Style</span>
+        <span className="block text-sm font-semibold text-zinc-900">Font Style</span>
         <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-zinc-100 p-1">
           {(
             [
@@ -799,6 +913,79 @@ export default function App() {
           </button>
         </div>
       </div>
+
+      {/* Advanced: Backup & Restore */}
+      <div className="border-t border-zinc-200 pt-5">
+        <h3 className="text-sm font-semibold text-zinc-900">Backup & Restore</h3>
+        <p className="mt-0.5 text-xs text-zinc-500">
+           Backup / Restore / Sync options (custom images are excluded).
+        </p>
+
+        <input
+          ref={backupInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={(e) => void handleBackupFileSelected(e)}
+          className="hidden"
+        />
+
+        <div className="mt-3">
+          <CloudBackupSection
+            savedCount={savedTemplates.length}
+            buildCurrentBackup={() => buildBackupPayload(draft, savedTemplates)}
+            onBackupLoaded={(payload) => {
+              setBackupError(null);
+              setPendingBackup(payload);
+            }}
+            onExportLocalFile={handleExportBackup}
+            onImportLocalFile={() => backupInputRef.current?.click()}
+            onNotify={(msg) => setSaveNotice(msg)}
+          />
+        </div>
+
+        {backupError && (
+          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+            {backupError}
+          </div>
+        )}
+
+        {pendingBackup && (
+          <div className="mt-3 space-y-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-xs text-blue-950">
+            <div>
+              <span className="font-semibold">
+                Backup ready: {pendingBackup.savedTemplates.length}{' '}
+                {pendingBackup.savedTemplates.length === 1 ? 'shoot day' : 'shoot days'}
+              </span>
+              <span className="ml-1.5 text-blue-800">
+                (from {pendingBackup.exportedAt.slice(0, 10)})
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => applyPendingBackup('merge')}
+                className="min-h-[34px] rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+              >
+                Merge with Existing
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPendingBackup('replace')}
+                className="min-h-[34px] rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100"
+              >
+                Replace All
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingBackup(null)}
+                className="min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -842,12 +1029,12 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => jumpToDesktopSection('names')}
+                onClick={() => jumpToDesktopSection('guns')}
                 className={`whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900 ${
-                  desktopTab === 'names' ? 'text-zinc-900 underline underline-offset-8' : ''
+                  desktopTab === 'guns' ? 'text-zinc-900 underline underline-offset-8' : ''
                 }`}
               >
-                Names
+                Gun List
               </button>
               <button
                 type="button"
@@ -885,7 +1072,11 @@ export default function App() {
         <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:pt-8">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 pb-4">
             <div>
-              <h1 className="font-display text-xl font-semibold text-zinc-900 sm:text-2xl">
+              <h1
+                className={`${
+                  draft.fontStyle === 'editorial' ? 'font-display' : 'font-sans'
+                } text-xl font-semibold text-zinc-900 sm:text-2xl`}
+              >
                 {draft.eventTitle.trim() || 'New Shoot Card'}
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
@@ -907,7 +1098,7 @@ export default function App() {
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">
                   {parsedNames.length === 0
-                    ? 'No names'
+                    ? 'No gun names'
                     : `${parsedNames.length} ${parsedNames.length === 1 ? 'card' : 'cards'}`}
                 </span>
               </div>
@@ -1025,9 +1216,9 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDesktopTab('names')}
+                    onClick={() => setDesktopTab('guns')}
                     className={`min-h-[42px] rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      desktopTab === 'names'
+                      desktopTab === 'guns'
                         ? 'bg-zinc-900 text-white'
                         : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
                     }`}
@@ -1052,7 +1243,7 @@ export default function App() {
                   <h2 className="text-sm font-semibold text-zinc-900">
                     {mobileView === 'bag'
                       ? 'Bag & Notes'
-                      : mobileView === 'names'
+                      : mobileView === 'guns'
                         ? 'Gun Names'
                         : 'Settings'}
                   </h2>
@@ -1068,7 +1259,7 @@ export default function App() {
                 <div className="p-5">
                   <div className="hidden lg:block">
                     {desktopTab === 'bag' && <QuarryEditor draft={draft} onChange={setDraft} />}
-                    {desktopTab === 'names' && (
+                    {desktopTab === 'guns' && (
                       <NamesEditor
                         draft={draft}
                         parsedNames={parsedNames}
@@ -1080,7 +1271,7 @@ export default function App() {
 
                   <div className="lg:hidden">
                     {mobileView === 'bag' && <QuarryEditor draft={draft} onChange={setDraft} />}
-                    {mobileView === 'names' && (
+                    {mobileView === 'guns' && (
                       <NamesEditor
                         draft={draft}
                         parsedNames={parsedNames}
@@ -1111,7 +1302,7 @@ export default function App() {
                       <span className="truncate">
                         {deck.length > 0
                           ? `Top Name: ${currentPreviewCopy.recipientName}`
-                          : 'Bag panel only (no names listed)'}
+                          : 'Bag panel only (no gun names listed)'}
                       </span>
                     </div>
                   </div>
@@ -1199,7 +1390,7 @@ export default function App() {
                     </div>
                   ) : (
                     <p className="text-xs text-zinc-500">
-                      No names entered · right page shows watermark only
+                      No gun names entered · right page shows watermark only
                     </p>
                   )}
 
@@ -1236,13 +1427,13 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setMobileView('names')}
+              onClick={() => setMobileView('guns')}
               className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
-                mobileView === 'names' ? 'text-blue-700' : 'text-zinc-500'
+                mobileView === 'guns' ? 'text-blue-700' : 'text-zinc-500'
               }`}
             >
               <Users className="h-5 w-5" aria-hidden="true" />
-              <span>Names ({parsedNames.length})</span>
+              <span>Guns List ({parsedNames.length})</span>
             </button>
             <button
               type="button"

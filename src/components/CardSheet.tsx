@@ -35,15 +35,19 @@ export const CardSheet: React.FC<CardSheetProps> = ({
   const rightListRef = useRef<HTMLDivElement | null>(null);
   const [overflowScale, setOverflowScale] = useState(1);
 
-  // Fine-grained DOM safety shrink for left quarry + notes panel
+  // Fine-grained DOM safety shrink for left panel: shrink Notes first so quarry stays prominent
   const leftPanelRef = useRef<HTMLElement | null>(null);
+  const [notesScale, setNotesScale] = useState(1);
   const [leftScale, setLeftScale] = useState(1);
+
+  const hasNotes = draft.leftNotes.trim().length > 0;
 
   useLayoutEffect(() => {
     setOverflowScale(1);
   }, [copy.orderedNames, spec.id, draft.fontStyle, draft.rightHeader, draft.highlightTopName]);
 
   useLayoutEffect(() => {
+    setNotesScale(1);
     setLeftScale(1);
   }, [
     draft.eventTitle,
@@ -68,16 +72,24 @@ export const CardSheet: React.FC<CardSheetProps> = ({
   useLayoutEffect(() => {
     const el = leftPanelRef.current;
     if (!el) return;
-    if (el.scrollHeight > el.clientHeight + 1 && leftScale > 0.68) {
-      setLeftScale((prev) => +(prev - 0.04).toFixed(2));
-    }
-  }, [leftScale, draft.leftNotes, draft.quarryItems, spec.id]);
+    if (el.scrollHeight <= el.clientHeight + 1) return;
 
-  // Adjust left-panel quarry density slightly when many items + notes are present
+    // Stage 1: shrink Notes first before reducing the quarry list size
+    if (hasNotes && notesScale > 0.62) {
+      setNotesScale((prev) => Math.max(0.62, +(prev - 0.04).toFixed(2)));
+      return;
+    }
+
+    // Stage 2: only shrink the rest of the left panel if it still overflows
+    if (leftScale > 0.68) {
+      setLeftScale((prev) => Math.max(0.68, +(prev - 0.04).toFixed(2)));
+    }
+  }, [notesScale, leftScale, hasNotes, draft.leftNotes, draft.quarryItems, spec.id]);
+
+  // Adjust left-panel quarry density slightly when many items are present
   const visibleCount = bagMetrics.visibleItems.length;
-  const hasNotes = draft.leftNotes.trim().length > 0;
   const quarryDensity =
-    (visibleCount > 6 ? 0.8 : visibleCount > 4 ? 0.9 : 1) * leftScale;
+    (visibleCount > 7 ? 0.82 : visibleCount > 5 ? 0.9 : 1) * leftScale;
 
   const titleFontFamily =
     draft.fontStyle === 'editorial' ? 'var(--font-display)' : 'var(--font-sans)';
@@ -138,6 +150,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
+          gap: `${2.0 * scaleFactor * leftScale}mm`,
           boxSizing: 'border-box',
           overflow: 'hidden',
           position: 'relative',
@@ -225,7 +238,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: `${1.4 * scaleFactor * quarryDensity}mm`,
+              gap: `${1.55 * scaleFactor * quarryDensity}mm`,
             }}
           >
             {bagMetrics.visibleItems.map((item) => (
@@ -240,7 +253,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 >
                   <span
                     style={{
-                      fontSize: `${2.6 * scaleFactor * quarryDensity}mm`,
+                      fontSize: `${3.1 * scaleFactor * quarryDensity}mm`,
                       lineHeight: 1.22,
                       fontWeight: 600,
                       color: '#18181B',
@@ -251,7 +264,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                   <span
                     style={{
                       fontFamily: 'var(--font-mono)',
-                      fontSize: `${2.6 * scaleFactor * quarryDensity}mm`,
+                      fontSize: `${3.1 * scaleFactor * quarryDensity}mm`,
                       lineHeight: 1.22,
                       fontWeight: 600,
                       color: '#18181B',
@@ -264,7 +277,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 {item.note.trim() && (
                   <div
                     style={{
-                      fontSize: `${2.0 * scaleFactor * quarryDensity}mm`,
+                      fontSize: `${2.2 * scaleFactor * quarryDensity}mm`,
                       lineHeight: 1.25,
                       color: '#52525B',
                       marginTop: `${0.2 * scaleFactor}mm`,
@@ -280,12 +293,12 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           {/* Bag Summary: Total + Optional Shot Count + Optional Hit Average */}
           <div
             style={{
-              marginTop: `${1.9 * scaleFactor * leftScale}mm`,
-              paddingTop: `${1.4 * scaleFactor * leftScale}mm`,
+              marginTop: `${2.1 * scaleFactor * leftScale}mm`,
+              paddingTop: `${1.5 * scaleFactor * leftScale}mm`,
               borderTop: '0.3mm solid #18181B',
               display: 'flex',
               flexDirection: 'column',
-              gap: `${0.85 * scaleFactor * leftScale}mm`,
+              gap: `${0.9 * scaleFactor * leftScale}mm`,
             }}
           >
             <div
@@ -297,7 +310,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             >
               <span
                 style={{
-                  fontSize: `${2.6 * scaleFactor * leftScale}mm`,
+                  fontSize: `${3.05 * scaleFactor * leftScale}mm`,
                   fontWeight: 700,
                   color: '#18181B',
                 }}
@@ -307,7 +320,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
               <span
                 style={{
                   fontFamily: 'var(--font-mono)',
-                  fontSize: `${2.8 * scaleFactor * leftScale}mm`,
+                  fontSize: `${3.25 * scaleFactor * leftScale}mm`,
                   fontWeight: 700,
                   color: '#18181B',
                   fontVariantNumeric: 'tabular-nums',
@@ -327,7 +340,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
               >
                 <span
                   style={{
-                    fontSize: `${2.3 * scaleFactor * leftScale}mm`,
+                    fontSize: `${2.6 * scaleFactor * leftScale}mm`,
                     fontWeight: 500,
                     color: '#3F3F46',
                   }}
@@ -337,7 +350,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 <span
                   style={{
                     fontFamily: 'var(--font-mono)',
-                    fontSize: `${2.35 * scaleFactor * leftScale}mm`,
+                    fontSize: `${2.7 * scaleFactor * leftScale}mm`,
                     fontWeight: 600,
                     color: '#27272A',
                     fontVariantNumeric: 'tabular-nums',
@@ -358,7 +371,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
               >
                 <span
                   style={{
-                    fontSize: `${2.3 * scaleFactor * leftScale}mm`,
+                    fontSize: `${2.6 * scaleFactor * leftScale}mm`,
                     fontWeight: 500,
                     color: '#3F3F46',
                   }}
@@ -368,7 +381,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 <span
                   style={{
                     fontFamily: 'var(--font-mono)',
-                    fontSize: `${2.35 * scaleFactor * leftScale}mm`,
+                    fontSize: `${2.7 * scaleFactor * leftScale}mm`,
                     fontWeight: 600,
                     color: '#27272A',
                     fontVariantNumeric: 'tabular-nums',
@@ -381,12 +394,11 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           </div>
         </div>
 
-        {/* Unboxed, Larger Notes Section */}
+        {/* Unboxed Notes Section (scales down first if long notes would crowd the quarry list) */}
         {hasNotes && (
           <footer
             style={{
-              marginTop: `${2.2 * scaleFactor * leftScale}mm`,
-              paddingTop: `${1.7 * scaleFactor * leftScale}mm`,
+              paddingTop: `${1.5 * scaleFactor * Math.min(leftScale, notesScale)}mm`,
               borderTop: '0.25mm solid #D4D4D8',
               flexShrink: 0,
               position: 'relative',
@@ -395,18 +407,18 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           >
             <div
               style={{
-                fontSize: `${2.2 * scaleFactor * leftScale}mm`,
+                fontSize: `${2.2 * scaleFactor * Math.min(leftScale, notesScale)}mm`,
                 fontWeight: 700,
                 color: '#18181B',
-                marginBottom: `${0.65 * scaleFactor * leftScale}mm`,
+                marginBottom: `${0.55 * scaleFactor * Math.min(leftScale, notesScale)}mm`,
               }}
             >
               Notes
             </div>
             <div
               style={{
-                fontSize: `${2.75 * scaleFactor * leftScale}mm`,
-                lineHeight: 1.38,
+                fontSize: `${2.75 * scaleFactor * Math.min(leftScale, notesScale)}mm`,
+                lineHeight: notesScale < 0.85 ? 1.28 : 1.38,
                 color: '#18181B',
                 fontWeight: 400,
                 whiteSpace: 'pre-wrap',
