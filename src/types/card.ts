@@ -1,0 +1,96 @@
+export type PaperPresetId = 'a6_flat' | 'a5_folded_a6';
+
+export interface PaperSpec {
+  id: PaperPresetId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  sheetWidthMm: number;
+  sheetHeightMm: number;
+  panelWidthMm: number;
+  panelHeightMm: number;
+}
+
+export type CardFontStyle = 'editorial' | 'clean';
+
+export type PrintSelectionMode = 'all' | 'single' | 'range';
+
+export interface QuarryEntry {
+  id: string;
+  name: string;
+  quantity: string; // Kept as string so blank '' and '0' are distinct during editing
+  note: string;
+}
+
+export interface CardDraft {
+  eventTitle: string;
+  eventDate: string;
+  locationOrHost: string;
+  leftNotes: string;
+  quarryItems: QuarryEntry[];
+  shotCount: string; // Optional; blank means not counted / hidden
+  showShotAverage: boolean;
+  rightHeader: string;
+  highlightTopName: boolean;
+  namesRaw: string;
+  paperPreset: PaperPresetId;
+  fontStyle: CardFontStyle;
+  showFoldGuideOnPreview: boolean;
+  showFoldGuideInPrint: boolean;
+  showCopyNumber: boolean;
+  leftWatermarkDataUrl: string | null;
+  leftWatermarkOpacity: number;
+  useSameWatermarkOnBoth: boolean;
+  rightWatermarkDataUrl: string | null;
+  rightWatermarkOpacity: number;
+}
+
+export interface GeneratedCardCopy {
+  copyNumber: number; // 1-indexed
+  recipientName: string;
+  orderedNames: string[]; // recipientName at index 0, randomized remainder
+}
+
+export interface SavedTemplate {
+  id: string;
+  name: string;
+  updatedAt: string;
+  draft: CardDraft;
+}
+
+export interface BagMetrics {
+  visibleItems: Array<QuarryEntry & { numericQty: number }>;
+  totalBag: number;
+  numericShots: number | null;
+  shotAverageLabel: string | null; // e.g. "4/1" or "5.5/1"
+}
+
+export interface SeasonQuarryTotal {
+  name: string;
+  total: number;
+  daysRecorded: number;
+}
+
+export interface SeasonDayRow {
+  id: string;
+  title: string;
+  date: string;
+  location: string;
+  totalBag: number;
+  shots: number | null;
+  ratioLabel: string | null;
+  gunsCount: number;
+  notes: string;
+  quarrySummary: string;
+}
+
+export interface SeasonSummaryReport {
+  daysCount: number;
+  totalBag: number;
+  totalShotsCounted: number;
+  bagOnCountedDays: number;
+  countedDaysCount: number;
+  seasonRatioLabel: string | null;
+  quarryTotals: SeasonQuarryTotal[];
+  days: SeasonDayRow[];
+}

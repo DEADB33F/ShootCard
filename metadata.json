@@ -1,0 +1,6 @@
+{
+  "name": "CardPress Studio",
+  "description": "Mobile-ready A6 pre-scored card printer that pairs daily activities on the left inside panel with an auto-fitted, individually ordered attendee roster on the right.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
