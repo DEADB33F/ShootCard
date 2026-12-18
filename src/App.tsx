@@ -49,12 +49,19 @@ const TEMPLATES_STORAGE_KEY = 'cardpress_saved_templates_v1';
 const EDITING_ID_STORAGE_KEY = 'cardpress_editing_saved_id_v1';
 
 type StudioTab = 'bag' | 'names' | 'setup';
-type MobileView = 'bag' | 'names' | 'preview';
+type MobileView = 'bag' | 'names' | 'preview' | 'settings';
+
+function normalizePaperPreset(raw: unknown): PaperPresetId {
+  if (raw === 'a6' || raw === 'a6_flat') return 'a6';
+  if (raw === 'a5' || raw === 'a5_folded_a6') return 'a5';
+  return DEFAULT_CARD_DRAFT.paperPreset;
+}
 
 function sanitizeDraft(rawDraft: Partial<CardDraft>): CardDraft {
   return {
     ...DEFAULT_CARD_DRAFT,
     ...rawDraft,
+    paperPreset: normalizePaperPreset(rawDraft.paperPreset),
     quarryItems: Array.isArray(rawDraft.quarryItems)
       ? rawDraft.quarryItems
       : DEFAULT_CARD_DRAFT.quarryItems,
@@ -351,7 +358,7 @@ export default function App() {
     const viewMap: Record<StudioTab, MobileView> = {
       bag: 'bag',
       names: 'names',
-      setup: 'preview',
+      setup: 'settings',
     };
     setMobileView(viewMap[tab]);
   };
@@ -403,15 +410,15 @@ export default function App() {
         <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-zinc-100 p-1">
           {(
             [
-              { id: 'editorial', label: 'Editorial Serif' },
-              { id: 'clean', label: 'Modern Sans' },
-            ] as { id: CardFontStyle; label: string }[]
+              { id: 'editorial', label: 'Editorial Serif', fontClass: 'font-display' },
+              { id: 'clean', label: 'Modern Sans', fontClass: 'font-sans' },
+            ] as { id: CardFontStyle; label: string; fontClass: string }[]
           ).map((styleOption) => (
             <button
               key={styleOption.id}
               type="button"
               onClick={() => setDraft((prev) => ({ ...prev, fontStyle: styleOption.id }))}
-              className={`min-h-[42px] rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[42px] rounded-lg px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap ${styleOption.fontClass} ${
                 draft.fontStyle === styleOption.id
                   ? 'bg-white text-zinc-900 shadow-xs'
                   : 'text-zinc-600 hover:text-zinc-900'
@@ -633,7 +640,7 @@ export default function App() {
                   desktopTab === 'setup' ? 'text-zinc-900 underline underline-offset-8' : ''
                 }`}
               >
-                Card Setup
+                Settings
               </button>
               <button
                 type="button"
@@ -773,7 +780,7 @@ export default function App() {
                         : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
                     }`}
                   >
-                    Left · Bag & Notes
+                    Bag & Notes
                   </button>
                   <button
                     type="button"
@@ -784,7 +791,7 @@ export default function App() {
                         : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
                     }`}
                   >
-                    Right · Names ({parsedNames.length})
+                    Gun Names ({parsedNames.length})
                   </button>
                   <button
                     type="button"
@@ -795,7 +802,7 @@ export default function App() {
                         : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
                     }`}
                   >
-                    Card Setup
+                    Settings
                   </button>
                 </div>
 
@@ -804,7 +811,9 @@ export default function App() {
                   <h2 className="text-sm font-semibold text-zinc-900">
                     {mobileView === 'bag'
                       ? 'Bag & Notes'
-                      : 'Gun Names'}
+                      : mobileView === 'names'
+                        ? 'Gun Names'
+                        : 'Settings'}
                   </h2>
                   <button
                     type="button"
@@ -837,6 +846,7 @@ export default function App() {
                         onChange={setDraft}
                       />
                     )}
+                    {mobileView === 'settings' && renderSetupPanel()}
                   </div>
                 </div>
               </div>
@@ -967,13 +977,6 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="mt-6 border-t border-zinc-200 pt-5 lg:hidden">
-                  <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-zinc-700">
-                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Watermarks, Card Stock & Saved Days</span>
-                  </div>
-                  {renderSetupPanel()}
-                </div>
               </div>
             </section>
           </div>
@@ -984,11 +987,11 @@ export default function App() {
           aria-label="Mobile workspace navigation"
           className="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden"
         >
-          <div className="grid h-14 grid-cols-3 items-center">
+          <div className="grid h-14 grid-cols-4 items-center">
             <button
               type="button"
               onClick={() => setMobileView('bag')}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
                 mobileView === 'bag' ? 'text-blue-700' : 'text-zinc-500'
               }`}
             >
@@ -998,7 +1001,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileView('names')}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
                 mobileView === 'names' ? 'text-blue-700' : 'text-zinc-500'
               }`}
             >
@@ -1008,12 +1011,22 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileView('preview')}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
                 mobileView === 'preview' ? 'text-blue-700' : 'text-zinc-500'
               }`}
             >
               <Eye className="h-5 w-5" aria-hidden="true" />
               <span>Preview & Print</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileView('settings')}
+              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
+                mobileView === 'settings' ? 'text-blue-700' : 'text-zinc-500'
+              }`}
+            >
+              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+              <span>Settings</span>
             </button>
           </div>
         </nav>

@@ -1,4 +1,4 @@
-export type PaperPresetId = 'a6_flat' | 'a5_folded_a6';
+export type PaperPresetId = 'a5' | 'a6';
 
 export interface PaperSpec {
   id: PaperPresetId;

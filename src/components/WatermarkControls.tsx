@@ -92,11 +92,14 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
 
         {draft.leftWatermarkDataUrl && (
           <div className="flex items-center gap-3 pt-1">
-            <img
-              src={draft.leftWatermarkDataUrl}
-              alt="Left watermark thumbnail"
-              className="h-11 w-11 rounded-lg border border-zinc-200 bg-white object-contain p-1 shrink-0"
-            />
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1 shrink-0">
+              <img
+                src={draft.leftWatermarkDataUrl}
+                alt="Left watermark thumbnail"
+                className="h-full w-full object-contain transition-opacity duration-75"
+                style={{ opacity: draft.leftWatermarkOpacity }}
+              />
+            </div>
             <div className="flex-1">
               <div className="flex items-center justify-between text-xs">
                 <label htmlFor="left-watermark-opacity" className="font-medium text-zinc-700">
@@ -188,15 +191,18 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
           ? draft.leftWatermarkDataUrl
           : draft.rightWatermarkDataUrl) && (
           <div className="flex items-center gap-3 pt-1">
-            <img
-              src={
-                (draft.useSameWatermarkOnBoth
-                  ? draft.leftWatermarkDataUrl
-                  : draft.rightWatermarkDataUrl) ?? ''
-              }
-              alt="Right watermark thumbnail"
-              className="h-11 w-11 rounded-lg border border-zinc-200 bg-white object-contain p-1 shrink-0"
-            />
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1 shrink-0">
+              <img
+                src={
+                  (draft.useSameWatermarkOnBoth
+                    ? draft.leftWatermarkDataUrl
+                    : draft.rightWatermarkDataUrl) ?? ''
+                }
+                alt="Right watermark thumbnail"
+                className="h-full w-full object-contain transition-opacity duration-75"
+                style={{ opacity: draft.rightWatermarkOpacity }}
+              />
+            </div>
             <div className="flex-1">
               <div className="flex items-center justify-between text-xs">
                 <label htmlFor="right-watermark-opacity" className="font-medium text-zinc-700">

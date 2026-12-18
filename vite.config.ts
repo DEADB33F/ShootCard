@@ -18,7 +18,7 @@ export default defineConfig(() => {
           id: './',
           name: 'GameCard',
           short_name: 'GameCard',
-          description: 'Mobile-ready A6 pre-scored shoot card printer with quarry totals, notes, and personalized gun lists.',
+          description: 'Offline-ready shoot card printer for pre-scored A5 and A6 cardstock with quarry bags, optional shot ratios, notes, watermarks, personalized gun lists, and season summaries.',
           theme_color: '#18181B',
           background_color: '#FFFFFF',
           display: 'standalone',

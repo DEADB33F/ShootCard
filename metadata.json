@@ -1,6 +1,6 @@
 {
   "name": "CardPress Studio",
-  "description": "Mobile-ready A6 pre-scored card printer that pairs daily activities on the left inside panel with an auto-fitted, individually ordered attendee roster on the right.",
+  "description": "GameCard is an offline-ready shoot card printer for pre-scored A5 and A6 cardstock, pairing quarry bags, optional shot ratios, day notes, and watermarks with personalized gun lists and end-of-season summaries.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

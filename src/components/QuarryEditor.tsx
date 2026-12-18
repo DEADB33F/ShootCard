@@ -246,14 +246,14 @@ export const QuarryEditor: React.FC<QuarryEditorProps> = ({ draft, onChange }) =
           <label htmlFor="left-notes" className="block text-sm font-semibold text-zinc-900">
             Notes
           </label>
-          <span className="text-xs text-zinc-500">Weather & noteworthy moments (optional)</span>
+          <span className="text-xs text-zinc-500">Weather & noteworthy moments</span>
         </div>
         <textarea
           id="left-notes"
           rows={4}
           value={draft.leftNotes}
           onChange={(e) => updateField('leftNotes', e.target.value)}
-          placeholder="Describe the weather, wind direction, standout drives, or memorable moments from the day..."
+          placeholder="Weather, wind direction, standout drives, memorable moments from the day, etc."
           className="mt-2 w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-3 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
         />
       </div>
