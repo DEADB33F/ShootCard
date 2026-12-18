@@ -55,6 +55,7 @@ export interface SavedTemplate {
   id: string;
   name: string;
   updatedAt: string;
+  season?: string;
   draft: CardDraft;
 }
 
@@ -76,6 +77,7 @@ export interface SeasonDayRow {
   title: string;
   date: string;
   location: string;
+  season: string;
   totalBag: number;
   shots: number | null;
   ratioLabel: string | null;
@@ -85,6 +87,7 @@ export interface SeasonDayRow {
 }
 
 export interface SeasonSummaryReport {
+  seasonLabel?: string;
   daysCount: number;
   totalBag: number;
   totalShotsCounted: number;

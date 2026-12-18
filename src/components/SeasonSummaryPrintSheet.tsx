@@ -21,7 +21,11 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
               margin: 0,
             }}
           >
-            Season Shoot Summary
+            {report.seasonLabel
+              ? report.seasonLabel === 'All Seasons'
+                ? 'Shoot Summary — All Seasons'
+                : `Season Shoot Summary — ${report.seasonLabel}`
+              : 'Season Shoot Summary'}
           </h1>
           <div style={{ fontSize: '11px', color: '#52525B', marginTop: '4px' }}>
             Generated {new Date().toLocaleDateString()} · {report.daysCount}{' '}
@@ -113,7 +117,10 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           <tbody>
             {report.days.map((day) => (
               <tr key={day.id} style={{ borderBottom: '1px solid #E4E4E7', verticalAlign: 'top' }}>
-                <td style={{ padding: '6px 4px', whiteSpace: 'nowrap' }}>{day.date}</td>
+                <td style={{ padding: '6px 4px', whiteSpace: 'nowrap' }}>
+                  {report.seasonLabel === 'All Seasons' ? `${day.season} · ` : ''}
+                  {day.date}
+                </td>
                 <td style={{ padding: '6px 4px' }}>
                   <div style={{ fontWeight: 600 }}>{day.title}</div>
                   {day.notes && (

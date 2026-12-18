@@ -96,22 +96,11 @@ export function formatTodayShootDate(now: Date = new Date()): string {
 }
 
 /**
- * Parses common human-entered dates (e.g. "Friday, 18 December 2026", "18/12/2026", "2026-12-18")
- * and checks whether the date sits within +/- 2 calendar days of `referenceNow`.
+ * Parses common human-entered dates (e.g. "Friday, 18 December 2026", "18/12/2026", "2026-12-18").
  */
-export function checkDateWithinTwoDays(
-  dateText: string,
-  referenceNow: Date = new Date()
-): DateProximityCheck {
+export function parseShootDate(dateText: string): Date | null {
   const trimmed = dateText.trim();
-  if (!trimmed) {
-    return {
-      isWithinTwoDays: false,
-      parsed: false,
-      diffDays: null,
-      message: 'Date is blank — remember to set today’s shoot date.',
-    };
-  }
+  if (!trimmed) return null;
 
   let parsedDate: Date | null = null;
 
@@ -150,6 +139,135 @@ export function checkDateWithinTwoDays(
   }
 
   if (!parsedDate || Number.isNaN(parsedDate.getTime())) {
+    return null;
+  }
+
+  return new Date(parsedDate.getFullYear(), parsedDate.getMonth(), parsedDate.getDate());
+}
+
+/**
+ * Formats a UK-style shooting season label for a given date.
+ * Aug–Dec maps to "YYYY/(YY+1)", Jan–Jul maps to "(YYYY-1)/YY".
+ */
+export function getSeasonLabelForDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = date.getMonth(); // 0 = Jan, 7 = Aug
+  if (month >= 7) {
+    return `${year}/${String(year + 1).slice(-2)}`;
+  }
+  return `${year - 1}/${String(year).slice(-2)}`;
+}
+
+/**
+ * Returns the active shooting season label for today (or a supplied date).
+ */
+export function getCurrentSeason(now: Date = new Date()): string {
+  return getSeasonLabelForDate(now);
+}
+
+/**
+ * Infers a shooting season label from a card's date text, falling back to `fallbackNow`.
+ */
+export function inferSeasonFromDate(dateText: string, fallbackNow: Date = new Date()): string {
+  const parsed = parseShootDate(dateText);
+  return getSeasonLabelForDate(parsed ?? fallbackNow);
+}
+
+/**
+ * Resolves a saved shoot day's assigned season, inferring from its date if unset.
+ */
+export function getTemplateSeason(tpl: SavedTemplate): string {
+  const explicit = tpl.season?.trim();
+  if (explicit) return explicit;
+  return inferSeasonFromDate(tpl.draft.eventDate || tpl.updatedAt);
+}
+
+/**
+ * Lists distinct season labels sorted newest-first (by leading year, then descending text).
+ */
+export function listAvailableSeasons(
+  templates: SavedTemplate[],
+  extraSeasons: string[] = []
+): string[] {
+  const set = new Set<string>();
+  for (const s of extraSeasons) {
+    const trimmed = s.trim();
+    if (trimmed) set.add(trimmed);
+  }
+  for (const tpl of templates) {
+    set.add(getTemplateSeason(tpl));
+  }
+  return Array.from(set).sort((a, b) => {
+    const yearA = Number((/^(\d{4})/.exec(a) ?? [])[1] ?? NaN);
+    const yearB = Number((/^(\d{4})/.exec(b) ?? [])[1] ?? NaN);
+    if (Number.isFinite(yearA) && Number.isFinite(yearB) && yearA !== yearB) {
+      return yearB - yearA;
+    }
+    if (Number.isFinite(yearA) && !Number.isFinite(yearB)) return -1;
+    if (!Number.isFinite(yearA) && Number.isFinite(yearB)) return 1;
+    return b.localeCompare(a, undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
+/**
+ * Converts a season label (e.g. "2026/27") into a filename-safe slug ("2026-27").
+ */
+export function slugifySeasonLabel(label: string): string {
+  return label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Normalizes a shoot date into a stable comparison key (YYYY-MM-DD when parseable).
+ */
+export function getDateMatchKey(dateText: string): string | null {
+  const trimmed = dateText.trim();
+  if (!trimmed) return null;
+  const parsed = parseShootDate(trimmed);
+  if (parsed) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return `raw:${trimmed.toLowerCase().replace(/\s+/g, ' ')}`;
+}
+
+/**
+ * Finds already-saved shoot days that share the same calendar date as `dateText`.
+ */
+export function findSavedDaysWithMatchingDate(
+  templates: SavedTemplate[],
+  dateText: string
+): SavedTemplate[] {
+  const targetKey = getDateMatchKey(dateText);
+  if (!targetKey) return [];
+  return templates.filter((tpl) => getDateMatchKey(tpl.draft.eventDate) === targetKey);
+}
+
+/**
+ * Parses common human-entered dates (e.g. "Friday, 18 December 2026", "18/12/2026", "2026-12-18")
+ * and checks whether the date sits within +/- 2 calendar days of `referenceNow`.
+ */
+export function checkDateWithinTwoDays(
+  dateText: string,
+  referenceNow: Date = new Date()
+): DateProximityCheck {
+  const trimmed = dateText.trim();
+  if (!trimmed) {
+    return {
+      isWithinTwoDays: false,
+      parsed: false,
+      diffDays: null,
+      message: 'Date is blank — remember to set today’s shoot date.',
+    };
+  }
+
+  const parsedDate = parseShootDate(trimmed);
+  if (!parsedDate) {
     return {
       isWithinTwoDays: false,
       parsed: false,
@@ -163,13 +281,8 @@ export function checkDateWithinTwoDays(
     referenceNow.getMonth(),
     referenceNow.getDate()
   );
-  const targetMidnight = new Date(
-    parsedDate.getFullYear(),
-    parsedDate.getMonth(),
-    parsedDate.getDate()
-  );
   const diffDays = Math.round(
-    (targetMidnight.getTime() - todayMidnight.getTime()) / 86400000
+    (parsedDate.getTime() - todayMidnight.getTime()) / 86400000
   );
   const absDiff = Math.abs(diffDays);
 
@@ -292,7 +405,10 @@ export function computeBagMetrics(
 /**
  * Aggregates saved shoot cards into an end-of-season summary report.
  */
-export function buildSeasonSummary(templates: SavedTemplate[]): SeasonSummaryReport {
+export function buildSeasonSummary(
+  templates: SavedTemplate[],
+  seasonLabel?: string
+): SeasonSummaryReport {
   const quarryMap = new Map<string, { displayName: string; total: number; daysRecorded: number }>();
   const days: SeasonDayRow[] = [];
 
@@ -336,6 +452,7 @@ export function buildSeasonSummary(templates: SavedTemplate[]): SeasonSummaryRep
       title: tpl.draft.eventTitle.trim() || tpl.name || 'Untitled Shoot Day',
       date: tpl.draft.eventDate.trim() || tpl.updatedAt,
       location: tpl.draft.locationOrHost.trim(),
+      season: getTemplateSeason(tpl),
       totalBag: metrics.totalBag,
       shots: metrics.numericShots,
       ratioLabel: formatShotRatio(metrics.numericShots ?? 0, metrics.totalBag),
@@ -356,6 +473,7 @@ export function buildSeasonSummary(templates: SavedTemplate[]): SeasonSummaryRep
     .sort((a, b) => b.total - a.total);
 
   return {
+    seasonLabel: seasonLabel?.trim() || undefined,
     daysCount: templates.length,
     totalBag,
     totalShotsCounted,
@@ -379,6 +497,9 @@ export function buildSeasonSummaryCsv(report: SeasonSummaryReport): string {
   const lines: string[] = [];
 
   lines.push('SEASON SUMMARY');
+  if (report.seasonLabel) {
+    lines.push(['Season', report.seasonLabel].map(escapeCsvCell).join(','));
+  }
   lines.push(['Total Shoot Days', report.daysCount].map(escapeCsvCell).join(','));
   lines.push(['Total Head / Bag', report.totalBag].map(escapeCsvCell).join(','));
   lines.push(
@@ -400,13 +521,14 @@ export function buildSeasonSummaryCsv(report: SeasonSummaryReport): string {
 
   lines.push('SHOOT DAYS LEDGER');
   lines.push(
-    ['Date', 'Shoot / Estate', 'Location', 'Guns', 'Total Bag', 'Shots', 'Ratio', 'Quarry Breakdown', 'Notes']
+    ['Season', 'Date', 'Shoot / Estate', 'Location', 'Guns', 'Total Bag', 'Shots', 'Ratio', 'Quarry Breakdown', 'Notes']
       .map(escapeCsvCell)
       .join(',')
   );
   for (const d of report.days) {
     lines.push(
       [
+        d.season,
         d.date,
         d.title,
         d.location,

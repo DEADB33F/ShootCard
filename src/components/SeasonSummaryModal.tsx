@@ -1,7 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Pencil, Printer, X } from 'lucide-react';
 import type { SavedTemplate, SeasonSummaryReport } from '../types/card';
-import { buildSeasonSummary, buildSeasonSummaryCsv } from '../utils/cardLogic';
+import {
+  buildSeasonSummary,
+  buildSeasonSummaryCsv,
+  getCurrentSeason,
+  getTemplateSeason,
+  listAvailableSeasons,
+  slugifySeasonLabel,
+} from '../utils/cardLogic';
+
+const ALL_SEASONS = '__all__';
 
 interface SeasonSummaryModalProps {
   isOpen: boolean;
@@ -9,6 +18,7 @@ interface SeasonSummaryModalProps {
   savedTemplates: SavedTemplate[];
   onPrintSummary: (report: SeasonSummaryReport) => void;
   onEditSavedDay: (id: string) => void;
+  initialSeason?: string | null;
 }
 
 export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
@@ -17,26 +27,74 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
   savedTemplates,
   onPrintSummary,
   onEditSavedDay,
+  initialSeason,
 }) => {
+  const availableSeasons = useMemo(
+    () => listAvailableSeasons(savedTemplates),
+    [savedTemplates]
+  );
+
+  const seasonCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const tpl of savedTemplates) {
+      const season = getTemplateSeason(tpl);
+      map.set(season, (map.get(season) ?? 0) + 1);
+    }
+    return map;
+  }, [savedTemplates]);
+
+  const resolveDefaultSeason = (): string => {
+    if (initialSeason && (initialSeason === ALL_SEASONS || seasonCounts.has(initialSeason))) {
+      return initialSeason;
+    }
+    const current = getCurrentSeason();
+    if (seasonCounts.has(current)) return current;
+    return availableSeasons[0] ?? ALL_SEASONS;
+  };
+
+  const [selectedSeason, setSelectedSeason] = useState<string>(resolveDefaultSeason);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
     () => new Set(savedTemplates.map((t) => t.id))
   );
 
-  // Sync newly saved templates when modal opens
+  // Reset selected season and checked days whenever the modal opens
   useEffect(() => {
-    if (isOpen) {
-      setSelectedIds(new Set(savedTemplates.map((t) => t.id)));
-    }
-  }, [isOpen, savedTemplates]);
+    if (!isOpen) return;
+    const nextSeason = resolveDefaultSeason();
+    setSelectedSeason(nextSeason);
+    const matching =
+      nextSeason === ALL_SEASONS
+        ? savedTemplates
+        : savedTemplates.filter((t) => getTemplateSeason(t) === nextSeason);
+    setSelectedIds(new Set(matching.map((t) => t.id)));
+  }, [isOpen, savedTemplates, initialSeason]);
+
+  const seasonTemplates = useMemo(() => {
+    if (selectedSeason === ALL_SEASONS) return savedTemplates;
+    return savedTemplates.filter((t) => getTemplateSeason(t) === selectedSeason);
+  }, [savedTemplates, selectedSeason]);
 
   const activeTemplates = useMemo(
-    () => savedTemplates.filter((t) => selectedIds.has(t.id)),
-    [savedTemplates, selectedIds]
+    () => seasonTemplates.filter((t) => selectedIds.has(t.id)),
+    [seasonTemplates, selectedIds]
   );
 
-  const report = useMemo(() => buildSeasonSummary(activeTemplates), [activeTemplates]);
+  const seasonLabel = selectedSeason === ALL_SEASONS ? 'All Seasons' : selectedSeason;
+  const report = useMemo(
+    () => buildSeasonSummary(activeTemplates, seasonLabel),
+    [activeTemplates, seasonLabel]
+  );
 
   if (!isOpen) return null;
+
+  const handleSeasonChange = (nextSeason: string) => {
+    setSelectedSeason(nextSeason);
+    const matching =
+      nextSeason === ALL_SEASONS
+        ? savedTemplates
+        : savedTemplates.filter((t) => getTemplateSeason(t) === nextSeason);
+    setSelectedIds(new Set(matching.map((t) => t.id)));
+  };
 
   const toggleDay = (id: string) => {
     setSelectedIds((prev) => {
@@ -48,10 +106,10 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
   };
 
   const toggleAll = () => {
-    if (selectedIds.size === savedTemplates.length) {
+    if (activeTemplates.length === seasonTemplates.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(savedTemplates.map((t) => t.id)));
+      setSelectedIds(new Set(seasonTemplates.map((t) => t.id)));
     }
   };
 
@@ -60,14 +118,24 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
+    const seasonSlug = slugifySeasonLabel(seasonLabel);
     const dateStamp = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `shoot-season-summary-${dateStamp}.csv`;
+    a.download = seasonSlug
+      ? `shoot-season-summary-${seasonSlug}.csv`
+      : `shoot-season-summary-${dateStamp}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
+
+  const handleEditDay = (id: string) => {
+    onClose();
+    onEditSavedDay(id);
+  };
+
+  const isViewingAll = selectedSeason === ALL_SEASONS;
 
   return (
     <div
@@ -85,7 +153,7 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
               End-of-Season Summary
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Aggregated totals across saved shoot days · Ready to print or export
+              {isViewingAll ? 'All saved seasons' : `${selectedSeason} season`} · Ready to print or export
             </p>
           </div>
           <button
@@ -108,25 +176,59 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
             </div>
           ) : (
             <>
+              {/* Season Selector */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
+                <label
+                  htmlFor="season-summary-select"
+                  className="text-xs font-semibold text-zinc-700"
+                >
+                  Viewing Season
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <select
+                    id="season-summary-select"
+                    value={selectedSeason}
+                    onChange={(e) => handleSeasonChange(e.target.value)}
+                    className="min-h-[40px] rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  >
+                    {availableSeasons.map((season) => {
+                      const count = seasonCounts.get(season) ?? 0;
+                      return (
+                        <option key={season} value={season}>
+                          {season} ({count} {count === 1 ? 'day' : 'days'})
+                        </option>
+                      );
+                    })}
+                    {availableSeasons.length > 1 && (
+                      <option value={ALL_SEASONS}>
+                        All Seasons ({savedTemplates.length} days)
+                      </option>
+                    )}
+                  </select>
+                </div>
+              </div>
+
               {/* Day Filter Checklist */}
               <div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-zinc-700">
-                    Included Shoot Days ({activeTemplates.length} of {savedTemplates.length})
+                    Included Shoot Days ({activeTemplates.length} of {seasonTemplates.length})
                   </span>
                   <button
                     type="button"
                     onClick={toggleAll}
                     className="text-xs font-semibold text-blue-700 hover:underline"
                   >
-                    {selectedIds.size === savedTemplates.length ? 'Deselect all' : 'Select all'}
+                    {activeTemplates.length === seasonTemplates.length
+                      ? 'Deselect all'
+                      : 'Select all'}
                   </button>
                 </div>
                 <div className="mt-2 grid max-h-36 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50 p-2 sm:grid-cols-2">
-                  {savedTemplates.map((tpl) => (
+                  {seasonTemplates.map((tpl) => (
                     <label
                       key={tpl.id}
-                      className="flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-lg bg-white px-3 py-1.5 text-xs border border-zinc-200/80"
+                      className="flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-3 py-1.5 text-xs"
                     >
                       <input
                         type="checkbox"
@@ -137,7 +239,8 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                       <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">
                         {tpl.draft.eventTitle.trim() || tpl.name}
                       </span>
-                      <span className="text-zinc-500 shrink-0">
+                      <span className="shrink-0 text-zinc-500">
+                        {isViewingAll ? `${getTemplateSeason(tpl)} · ` : ''}
                         {tpl.draft.eventDate.trim() || tpl.updatedAt}
                       </span>
                     </label>
@@ -154,7 +257,9 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                   </div>
                 </div>
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <div className="text-xs text-zinc-500">Season Bag</div>
+                  <div className="text-xs text-zinc-500">
+                    {isViewingAll ? 'Total Bag' : 'Season Bag'}
+                  </div>
                   <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
                     {report.totalBag}
                   </div>
@@ -216,19 +321,33 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                 <div className="mt-2 divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white">
                   {report.days.map((day) => (
                     <div key={day.id} className="p-4">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
                           <span className="text-sm font-semibold text-zinc-900">{day.title}</span>
-                          <span className="ml-2 text-xs text-zinc-500">{day.date}</span>
+                          <span className="ml-2 text-xs text-zinc-500">
+                            {isViewingAll ? `${day.season} · ` : ''}
+                            {day.date}
+                          </span>
                         </div>
-                        <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-zinc-700">
-                          <span className="font-semibold text-zinc-900">Bag: {day.totalBag}</span>
-                          {day.shots !== null && (
-                            <span>
-                              Shots: {day.shots}
-                              {day.ratioLabel ? ` (${day.ratioLabel})` : ''}
-                            </span>
-                          )}
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-zinc-700">
+                            <span className="font-semibold text-zinc-900">Bag: {day.totalBag}</span>
+                            {day.shots !== null && (
+                              <span>
+                                Shots: {day.shots}
+                                {day.ratioLabel ? ` (${day.ratioLabel})` : ''}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleEditDay(day.id)}
+                            aria-label={`Edit ${day.title}`}
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 shrink-0"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            Edit
+                          </button>
                         </div>
                       </div>
                       {day.quarrySummary && (

@@ -18,7 +18,8 @@ export const CardSheet: React.FC<CardSheetProps> = ({
   isPrint = false,
 }) => {
   const scaleFactor = spec.panelHeightMm / 105;
-  const hasRightHeader = draft.rightHeader.trim().length > 0;
+  const hasNames = copy.orderedNames.length > 0;
+  const hasRightHeader = hasNames && draft.rightHeader.trim().length > 0;
 
   const baseMetrics = useMemo(
     () => computeAutoFitNamesLayout(copy.orderedNames, spec, hasRightHeader),
@@ -496,75 +497,77 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           </header>
         )}
 
-        <div
-          ref={rightListRef}
-          style={{
-            flex: 1,
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'flex-start',
-            overflow: 'hidden',
-            position: 'relative',
-            zIndex: 2,
-          }}
-        >
-          {topName && (
-            <div
-              style={{
-                fontSize: `${draft.highlightTopName ? effectiveTopMm : effectiveFontMm}mm`,
-                lineHeight: baseMetrics.lineHeight,
-                fontWeight: draft.highlightTopName ? 700 : 500,
-                color: '#09090B',
-                paddingBottom: draft.highlightTopName
-                  ? `${Math.max(0.8, effectiveGapMm * 1.1)}mm`
-                  : `${effectiveGapMm}mm`,
-                marginBottom: draft.highlightTopName
-                  ? `${Math.max(0.8, effectiveGapMm * 1.1)}mm`
-                  : 0,
-                borderBottom: draft.highlightTopName ? '0.25mm solid #D4D4D8' : 'none',
-                wordBreak: 'break-word',
-              }}
-            >
-              {topName}
-            </div>
-          )}
-
+        {hasNames && (
           <div
-            style={
-              baseMetrics.useTwoColumns
-                ? {
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    columnGap: `${2.4 * scaleFactor}mm`,
-                    rowGap: `${effectiveGapMm}mm`,
-                    alignContent: 'start',
-                  }
-                : {
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: `${effectiveGapMm}mm`,
-                  }
-            }
+            ref={rightListRef}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'flex-start',
+              overflow: 'hidden',
+              position: 'relative',
+              zIndex: 2,
+            }}
           >
-            {remainingNames.map((name, idx) => (
+            {topName && (
               <div
-                key={`${copy.copyNumber}-${idx}-${name}`}
                 style={{
-                  fontSize: `${effectiveFontMm}mm`,
+                  fontSize: `${draft.highlightTopName ? effectiveTopMm : effectiveFontMm}mm`,
                   lineHeight: baseMetrics.lineHeight,
-                  fontWeight: 400,
-                  color: '#27272A',
+                  fontWeight: draft.highlightTopName ? 700 : 500,
+                  color: '#09090B',
+                  paddingBottom: draft.highlightTopName
+                    ? `${Math.max(0.8, effectiveGapMm * 1.1)}mm`
+                    : `${effectiveGapMm}mm`,
+                  marginBottom: draft.highlightTopName
+                    ? `${Math.max(0.8, effectiveGapMm * 1.1)}mm`
+                    : 0,
+                  borderBottom: draft.highlightTopName ? '0.25mm solid #D4D4D8' : 'none',
                   wordBreak: 'break-word',
                 }}
               >
-                {name}
+                {topName}
               </div>
-            ))}
-          </div>
-        </div>
+            )}
 
-        {draft.showCopyNumber && (
+            <div
+              style={
+                baseMetrics.useTwoColumns
+                  ? {
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      columnGap: `${2.4 * scaleFactor}mm`,
+                      rowGap: `${effectiveGapMm}mm`,
+                      alignContent: 'start',
+                    }
+                  : {
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: `${effectiveGapMm}mm`,
+                    }
+              }
+            >
+              {remainingNames.map((name, idx) => (
+                <div
+                  key={`${copy.copyNumber}-${idx}-${name}`}
+                  style={{
+                    fontSize: `${effectiveFontMm}mm`,
+                    lineHeight: baseMetrics.lineHeight,
+                    fontWeight: 400,
+                    color: '#27272A',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {name}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {draft.showCopyNumber && hasNames && (
           <div
             style={{
               flexShrink: 0,
