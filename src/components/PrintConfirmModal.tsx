@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, Check, Printer, X } from 'lucide-react';
+import { AlertCircle, BookmarkPlus, Check, Printer, X } from 'lucide-react';
 import type { GeneratedCardCopy, PaperSpec, PrintSelectionMode } from '../types/card';
 import { resolvePrintPages } from '../utils/cardLogic';
 
@@ -17,6 +17,9 @@ interface PrintConfirmModalProps {
   onChangeRangeText: (val: string) => void;
   showFoldGuideInPrint: boolean;
   onToggleFoldGuideInPrint: (checked: boolean) => void;
+  isDaySaved: boolean;
+  isEditingSavedDay: boolean;
+  onSaveDay: () => void;
 }
 
 export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
@@ -33,6 +36,9 @@ export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
   onChangeRangeText,
   showFoldGuideInPrint,
   onToggleFoldGuideInPrint,
+  isDaySaved,
+  isEditingSavedDay,
+  onSaveDay,
 }) => {
   if (!isOpen) return null;
 
@@ -73,6 +79,36 @@ export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
         </div>
 
         <div className="max-h-[70vh] space-y-5 overflow-y-auto px-6 py-5">
+          {/* Save Day Reminder */}
+          {!isDaySaved ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <BookmarkPlus className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <span>
+                  {isEditingSavedDay
+                    ? 'You have unsaved changes to this shoot day.'
+                    : 'Remember to save this day so it’s included in your Season Summary.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onSaveDay}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                {isEditingSavedDay ? 'Update Day' : 'Save Day'}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
+              <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <span>Day saved to your Season Log.</span>
+            </div>
+          )}
+
           {/* Print Selection Mode */}
           <div>
             <span className="block text-xs font-semibold text-zinc-700">

@@ -214,6 +214,11 @@ export default function App() {
     [savedTemplates, editingSavedDayId]
   );
 
+  const isDaySaved = useMemo(() => {
+    if (!activeSavedTemplate) return false;
+    return JSON.stringify(activeSavedTemplate.draft) === JSON.stringify(draft);
+  }, [activeSavedTemplate, draft]);
+
   useEffect(() => {
     if (editingSavedDayId && !activeSavedTemplate) {
       setEditingSavedDayId(null);
@@ -590,7 +595,7 @@ export default function App() {
               className="inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-zinc-900 whitespace-nowrap shrink-0"
             >
               <img
-                src="/favicon-pheasant.png"
+                src="./favicon-pheasant.png"
                 alt=""
                 referrerPolicy="no-referrer"
                 className="h-7 w-7 object-contain"
@@ -1033,6 +1038,9 @@ export default function App() {
         onToggleFoldGuideInPrint={(checked) =>
           setDraft((prev) => ({ ...prev, showFoldGuideInPrint: checked }))
         }
+        isDaySaved={isDaySaved}
+        isEditingSavedDay={Boolean(activeSavedTemplate)}
+        onSaveDay={activeSavedTemplate ? handleUpdateSavedDay : handleSaveNewDay}
       />
 
       {/* End-of-Season Summary Modal */}
