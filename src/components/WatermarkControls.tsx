@@ -1,8 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ImagePlus, Trash2, X } from 'lucide-react';
-import type { CardDraft } from '../types/card';
-import { compressWatermarkImage } from '../utils/cardLogic';
+import type { CardDraft, WatermarkTone } from '../types/card';
+import {
+  compressWatermarkImage,
+  getWatermarkFilter,
+  getWatermarkMaskStyle,
+} from '../utils/cardLogic';
 import { idbSet, loadWithMigration, STORAGE_KEYS } from '../utils/storage';
+
+const TONE_OPTIONS: Array<{ value: WatermarkTone; label: string }> = [
+  { value: 'color', label: 'Colour' },
+  { value: 'bw', label: 'B&W' },
+  { value: 'sepia', label: 'Sepia' },
+];
 
 interface WatermarkPreset {
   id: string;
@@ -298,6 +308,8 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
 
   const leftPercent = Math.round(draft.leftWatermarkOpacity * 100);
   const rightPercent = Math.round(draft.rightWatermarkOpacity * 100);
+  const leftFade = Math.round(draft.leftWatermarkFade);
+  const rightFade = Math.round(draft.rightWatermarkFade);
 
   return (
     <div className="space-y-4">
@@ -354,34 +366,94 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                 src={draft.leftWatermarkDataUrl}
                 alt="Left watermark thumbnail"
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-contain transition-opacity duration-75"
-                style={{ opacity: draft.leftWatermarkOpacity }}
+                className="max-h-full max-w-full object-contain transition-opacity duration-75"
+                style={{
+                  opacity: draft.leftWatermarkOpacity,
+                  filter: getWatermarkFilter(draft.leftWatermarkTone),
+                  ...getWatermarkMaskStyle(draft.leftWatermarkFade),
+                }}
               />
             </div>
-            <div className="flex-1">
-              <div className="flex items-center justify-between text-xs">
-                <label htmlFor="left-watermark-opacity" className="font-medium text-zinc-700">
-                  Opacity
-                </label>
-                <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-                  {leftPercent}%
-                </span>
+            <div className="flex-1 space-y-2.5">
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="left-watermark-opacity" className="font-medium text-zinc-700">
+                    Opacity
+                  </label>
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                    {leftPercent}%
+                  </span>
+                </div>
+                <input
+                  id="left-watermark-opacity"
+                  type="range"
+                  min={3}
+                  max={75}
+                  step={1}
+                  value={leftPercent}
+                  onChange={(e) =>
+                    onChange((prev) => ({
+                      ...prev,
+                      leftWatermarkOpacity: Number(e.target.value) / 100,
+                    }))
+                  }
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                />
               </div>
-              <input
-                id="left-watermark-opacity"
-                type="range"
-                min={3}
-                max={75}
-                step={1}
-                value={leftPercent}
-                onChange={(e) =>
-                  onChange((prev) => ({
-                    ...prev,
-                    leftWatermarkOpacity: Number(e.target.value) / 100,
-                  }))
-                }
-                className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
-              />
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="left-watermark-fade" className="font-medium text-zinc-700">
+                    Edge fade
+                  </label>
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                    {leftFade === 0 ? 'Off' : `${leftFade}%`}
+                  </span>
+                </div>
+                <input
+                  id="left-watermark-fade"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={leftFade}
+                  onChange={(e) =>
+                    onChange((prev) => ({
+                      ...prev,
+                      leftWatermarkFade: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-xs font-medium text-zinc-700">Tone</span>
+                <div
+                  role="group"
+                  aria-label="Left watermark tone"
+                  className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5"
+                >
+                  {TONE_OPTIONS.map((opt) => {
+                    const active = draft.leftWatermarkTone === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          onChange((prev) => ({ ...prev, leftWatermarkTone: opt.value }))
+                        }
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-zinc-900 text-white'
+                            : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -498,34 +570,94 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                 }
                 alt="Right watermark thumbnail"
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-contain transition-opacity duration-75"
-                style={{ opacity: draft.rightWatermarkOpacity }}
+                className="max-h-full max-w-full object-contain transition-opacity duration-75"
+                style={{
+                  opacity: draft.rightWatermarkOpacity,
+                  filter: getWatermarkFilter(draft.rightWatermarkTone),
+                  ...getWatermarkMaskStyle(draft.rightWatermarkFade),
+                }}
               />
             </div>
-            <div className="flex-1">
-              <div className="flex items-center justify-between text-xs">
-                <label htmlFor="right-watermark-opacity" className="font-medium text-zinc-700">
-                  Opacity
-                </label>
-                <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-                  {rightPercent}%
-                </span>
+            <div className="flex-1 space-y-2.5">
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="right-watermark-opacity" className="font-medium text-zinc-700">
+                    Opacity
+                  </label>
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                    {rightPercent}%
+                  </span>
+                </div>
+                <input
+                  id="right-watermark-opacity"
+                  type="range"
+                  min={3}
+                  max={75}
+                  step={1}
+                  value={rightPercent}
+                  onChange={(e) =>
+                    onChange((prev) => ({
+                      ...prev,
+                      rightWatermarkOpacity: Number(e.target.value) / 100,
+                    }))
+                  }
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                />
               </div>
-              <input
-                id="right-watermark-opacity"
-                type="range"
-                min={3}
-                max={75}
-                step={1}
-                value={rightPercent}
-                onChange={(e) =>
-                  onChange((prev) => ({
-                    ...prev,
-                    rightWatermarkOpacity: Number(e.target.value) / 100,
-                  }))
-                }
-                className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
-              />
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="right-watermark-fade" className="font-medium text-zinc-700">
+                    Edge fade
+                  </label>
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                    {rightFade === 0 ? 'Off' : `${rightFade}%`}
+                  </span>
+                </div>
+                <input
+                  id="right-watermark-fade"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={rightFade}
+                  onChange={(e) =>
+                    onChange((prev) => ({
+                      ...prev,
+                      rightWatermarkFade: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-xs font-medium text-zinc-700">Tone</span>
+                <div
+                  role="group"
+                  aria-label="Right watermark tone"
+                  className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5"
+                >
+                  {TONE_OPTIONS.map((opt) => {
+                    const active = draft.rightWatermarkTone === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          onChange((prev) => ({ ...prev, rightWatermarkTone: opt.value }))
+                        }
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-zinc-900 text-white'
+                            : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
         )}

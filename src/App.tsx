@@ -75,6 +75,30 @@ function sanitizeDraft(rawDraft: Partial<CardDraft>): CardDraft {
   return {
     ...DEFAULT_CARD_DRAFT,
     ...rawDraft,
+    eventTitle:
+      typeof rawDraft.eventTitle === 'string'
+        ? rawDraft.eventTitle
+        : DEFAULT_CARD_DRAFT.eventTitle,
+    eventDate:
+      typeof rawDraft.eventDate === 'string'
+        ? rawDraft.eventDate
+        : DEFAULT_CARD_DRAFT.eventDate,
+    locationOrHost:
+      typeof rawDraft.locationOrHost === 'string'
+        ? rawDraft.locationOrHost
+        : DEFAULT_CARD_DRAFT.locationOrHost,
+    leftNotes:
+      typeof rawDraft.leftNotes === 'string'
+        ? rawDraft.leftNotes
+        : DEFAULT_CARD_DRAFT.leftNotes,
+    rightHeader:
+      typeof rawDraft.rightHeader === 'string'
+        ? rawDraft.rightHeader
+        : DEFAULT_CARD_DRAFT.rightHeader,
+    namesRaw:
+      typeof rawDraft.namesRaw === 'string'
+        ? rawDraft.namesRaw
+        : DEFAULT_CARD_DRAFT.namesRaw,
     paperPreset: normalizePaperPreset(rawDraft.paperPreset),
     quarryItems: Array.isArray(rawDraft.quarryItems)
       ? rawDraft.quarryItems
@@ -95,6 +119,14 @@ function sanitizeDraft(rawDraft: Partial<CardDraft>): CardDraft {
       typeof rawDraft.leftWatermarkOpacity === 'number'
         ? rawDraft.leftWatermarkOpacity
         : DEFAULT_CARD_DRAFT.leftWatermarkOpacity,
+    leftWatermarkFade:
+      typeof rawDraft.leftWatermarkFade === 'number' && Number.isFinite(rawDraft.leftWatermarkFade)
+        ? Math.max(0, Math.min(100, rawDraft.leftWatermarkFade))
+        : DEFAULT_CARD_DRAFT.leftWatermarkFade,
+    leftWatermarkTone:
+      rawDraft.leftWatermarkTone === 'bw' || rawDraft.leftWatermarkTone === 'sepia'
+        ? rawDraft.leftWatermarkTone
+        : DEFAULT_CARD_DRAFT.leftWatermarkTone,
     useSameWatermarkOnBoth:
       typeof rawDraft.useSameWatermarkOnBoth === 'boolean'
         ? rawDraft.useSameWatermarkOnBoth
@@ -107,6 +139,14 @@ function sanitizeDraft(rawDraft: Partial<CardDraft>): CardDraft {
       typeof rawDraft.rightWatermarkOpacity === 'number'
         ? rawDraft.rightWatermarkOpacity
         : DEFAULT_CARD_DRAFT.rightWatermarkOpacity,
+    rightWatermarkFade:
+      typeof rawDraft.rightWatermarkFade === 'number' && Number.isFinite(rawDraft.rightWatermarkFade)
+        ? Math.max(0, Math.min(100, rawDraft.rightWatermarkFade))
+        : DEFAULT_CARD_DRAFT.rightWatermarkFade,
+    rightWatermarkTone:
+      rawDraft.rightWatermarkTone === 'bw' || rawDraft.rightWatermarkTone === 'sepia'
+        ? rawDraft.rightWatermarkTone
+        : DEFAULT_CARD_DRAFT.rightWatermarkTone,
   };
 }
 
@@ -171,6 +211,7 @@ export default function App() {
   const [printMode, setPrintMode] = useState<PrintSelectionMode>('all');
   const [singlePage, setSinglePage] = useState<number>(1);
   const [rangeText, setRangeText] = useState<string>('1-4');
+  const [blankCopyCount, setBlankCopyCount] = useState<number>(1);
 
   // Season summary, season filtering & print mode switching
   const [isSeasonModalOpen, setIsSeasonModalOpen] = useState<boolean>(false);
@@ -377,9 +418,17 @@ export default function App() {
   );
 
   const copiesToPrint = useMemo(() => {
+    if (deck.length === 0) {
+      const count = Math.max(1, Math.min(200, Math.floor(blankCopyCount) || 1));
+      return Array.from({ length: count }, (_, idx) => ({
+        copyNumber: idx + 1,
+        recipientName: 'No gun names listed',
+        orderedNames: [],
+      }));
+    }
     if (!printResolution.valid) return printableDeck;
     return printResolution.pages.map((p) => printableDeck[p - 1]).filter(Boolean);
-  }, [printResolution, printableDeck]);
+  }, [deck.length, blankCopyCount, printResolution, printableDeck]);
 
   const handleReshuffle = () => {
     setShuffleSeed((prev) => prev + 137 + Math.floor(Math.random() * 500));
@@ -1390,7 +1439,7 @@ export default function App() {
                     </div>
                   ) : (
                     <p className="text-xs text-zinc-500">
-                      No gun names entered · right page shows watermark only
+                      No gun names entered · choose copy count when printing
                     </p>
                   )}
 
@@ -1400,7 +1449,7 @@ export default function App() {
                     className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 sm:w-auto whitespace-nowrap"
                   >
                     <Printer className="h-4 w-4" aria-hidden="true" />
-                    Review & Print ({printableDeck.length})
+                    {deck.length > 0 ? `Review & Print (${printableDeck.length})` : 'Review & Print'}
                   </button>
                 </div>
 
@@ -1466,6 +1515,9 @@ export default function App() {
         isOpen={isPrintModalOpen}
         onClose={() => setIsPrintModalOpen(false)}
         onConfirmPrint={handleConfirmPrint}
+        hasGunNames={deck.length > 0}
+        blankCopyCount={blankCopyCount}
+        onChangeBlankCopyCount={setBlankCopyCount}
         deck={printableDeck}
         spec={spec}
         printMode={printMode}
@@ -1517,7 +1569,7 @@ export default function App() {
           draft={draft}
           spec={spec}
           copiesToPrint={copiesToPrint}
-          totalCopies={printableDeck.length}
+          totalCopies={deck.length > 0 ? printableDeck.length : copiesToPrint.length}
         />
       )}
     </>

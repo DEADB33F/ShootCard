@@ -71,10 +71,55 @@ export const DEFAULT_CARD_DRAFT: CardDraft = {
   showCopyNumber: false,
   leftWatermarkDataUrl: null,
   leftWatermarkOpacity: 0.14,
+  leftWatermarkFade: 0,
+  leftWatermarkTone: 'color',
   useSameWatermarkOnBoth: true,
   rightWatermarkDataUrl: null,
   rightWatermarkOpacity: 0.14,
+  rightWatermarkFade: 0,
+  rightWatermarkTone: 'color',
 };
+
+/**
+ * Returns CSS mask styles that linearly fade all four edges of a watermark
+ * image while preserving its rectangular shape. Returns {} when fade is 0.
+ */
+export function getWatermarkMaskStyle(fadePercent: number): {
+  WebkitMaskImage?: string;
+  maskImage?: string;
+  WebkitMaskComposite?: string;
+  maskComposite?: string;
+  WebkitMaskRepeat?: string;
+  maskRepeat?: string;
+  WebkitMaskSize?: string;
+  maskSize?: string;
+} {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(fadePercent) ? fadePercent : 0));
+  if (clamped <= 0) return {};
+  const edge = +(2 + (clamped / 100) * 32).toFixed(1);
+  const hMask = `linear-gradient(to right, transparent 0%, #000 ${edge}%, #000 ${(100 - edge).toFixed(1)}%, transparent 100%)`;
+  const vMask = `linear-gradient(to bottom, transparent 0%, #000 ${edge}%, #000 ${(100 - edge).toFixed(1)}%, transparent 100%)`;
+  const combined = `${hMask}, ${vMask}`;
+  return {
+    WebkitMaskImage: combined,
+    maskImage: combined,
+    WebkitMaskComposite: 'source-in',
+    maskComposite: 'intersect',
+    WebkitMaskRepeat: 'no-repeat',
+    maskRepeat: 'no-repeat',
+    WebkitMaskSize: '100% 100%',
+    maskSize: '100% 100%',
+  };
+}
+
+/**
+ * Returns CSS filter value for optional B&W or sepia watermark rendering.
+ */
+export function getWatermarkFilter(tone: CardDraft['leftWatermarkTone']): string | undefined {
+  if (tone === 'bw') return 'grayscale(100%)';
+  if (tone === 'sepia') return 'sepia(100%)';
+  return undefined;
+}
 
 export interface DateProximityCheck {
   isWithinTwoDays: boolean;

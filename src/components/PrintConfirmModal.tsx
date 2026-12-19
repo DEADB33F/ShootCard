@@ -1,12 +1,17 @@
 import React from 'react';
-import { AlertCircle, BookmarkPlus, Check, Printer, X } from 'lucide-react';
+import { AlertCircle, BookmarkPlus, Check, Minus, Plus, Printer, X } from 'lucide-react';
 import type { GeneratedCardCopy, PaperSpec, PrintSelectionMode } from '../types/card';
 import { resolvePrintPages } from '../utils/cardLogic';
+
+const MAX_BLANK_COPIES = 200;
 
 interface PrintConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirmPrint: () => void;
+  hasGunNames: boolean;
+  blankCopyCount: number;
+  onChangeBlankCopyCount: (count: number) => void;
   deck: GeneratedCardCopy[];
   spec: PaperSpec;
   printMode: PrintSelectionMode;
@@ -26,6 +31,9 @@ export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
   isOpen,
   onClose,
   onConfirmPrint,
+  hasGunNames,
+  blankCopyCount,
+  onChangeBlankCopyCount,
   deck,
   spec,
   printMode,
@@ -43,10 +51,17 @@ export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
   if (!isOpen) return null;
 
   const totalPages = deck.length;
+  const safeCopyCount = Math.max(1, Math.min(MAX_BLANK_COPIES, Math.floor(blankCopyCount) || 1));
   const resolution = resolvePrintPages(printMode, singlePage, rangeText, totalPages);
   const selectedCopies = resolution.pages
     .map((p) => deck[p - 1])
     .filter(Boolean);
+  const confirmCount = hasGunNames ? (resolution.valid ? selectedCopies.length : 0) : safeCopyCount;
+  const canConfirm = hasGunNames ? resolution.valid : safeCopyCount >= 1;
+
+  const setClampedCopies = (next: number) => {
+    onChangeBlankCopyCount(Math.max(1, Math.min(MAX_BLANK_COPIES, Math.floor(next) || 1)));
+  };
 
   return (
     <div
@@ -65,7 +80,9 @@ export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
               Confirm & Print Cards
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500">
-              {spec.label} · {totalPages} personalized {totalPages === 1 ? 'copy' : 'copies'} generated
+              {hasGunNames
+                ? `${spec.label} · ${totalPages} personalized ${totalPages === 1 ? 'copy' : 'copies'} generated`
+                : `${spec.label} · No gun names listed`}
             </p>
           </div>
           <button
@@ -109,109 +126,168 @@ export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
             </div>
           )}
 
-          {/* Print Selection Mode */}
-          <div>
-            <span className="block text-xs font-semibold text-zinc-700">
-              Pages to Print
-            </span>
-            <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl bg-zinc-100 p-1">
-              <button
-                type="button"
-                onClick={() => onChangePrintMode('all')}
-                className={`min-h-[42px] rounded-lg px-2 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  printMode === 'all'
-                    ? 'bg-white text-zinc-900 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
-                }`}
-              >
-                All ({totalPages})
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangePrintMode('single')}
-                className={`min-h-[42px] rounded-lg px-2 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  printMode === 'single'
-                    ? 'bg-white text-zinc-900 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
-                }`}
-              >
-                Single Card
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangePrintMode('range')}
-                className={`min-h-[42px] rounded-lg px-2 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  printMode === 'range'
-                    ? 'bg-white text-zinc-900 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
-                }`}
-              >
-                Page Range
-              </button>
-            </div>
-          </div>
-
-          {printMode === 'single' && (
-            <div>
-              <label htmlFor="single-card-select" className="block text-xs font-semibold text-zinc-700">
-                Choose Card Copy
-              </label>
-              <select
-                id="single-card-select"
-                value={singlePage}
-                onChange={(e) => onChangeSinglePage(Number(e.target.value))}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
-              >
-                {deck.map((card) => (
-                  <option key={card.copyNumber} value={card.copyNumber}>
-                    Page {card.copyNumber} — {card.recipientName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {printMode === 'range' && (
-            <div>
-              <label htmlFor="page-range-input" className="block text-xs font-semibold text-zinc-700">
-                Enter Page Range (1–{totalPages})
-              </label>
-              <input
-                id="page-range-input"
-                type="text"
-                value={rangeText}
-                onChange={(e) => onChangeRangeText(e.target.value)}
-                placeholder={`e.g. 1-${Math.min(4, totalPages)} or 2, 5-7`}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none"
-              />
-              <p className="mt-1.5 text-xs text-zinc-500">
-                Separate pages or ranges with commas (for example: 1-3, 6, 8-10).
-              </p>
-            </div>
-          )}
-
-          {/* Error or Summary Readout */}
-          {!resolution.valid ? (
-            <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-800">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-              <span>{resolution.error}</span>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-              <div className="flex items-center justify-between text-xs font-semibold text-zinc-900">
-                <span>Ready to Send to Printer</span>
-                <span className="font-mono tabular-nums text-blue-700">
-                  {selectedCopies.length} {selectedCopies.length === 1 ? 'page' : 'pages'}
+          {hasGunNames ? (
+            <>
+              {/* Print Selection Mode */}
+              <div>
+                <span className="block text-xs font-semibold text-zinc-700">
+                  Pages to Print
                 </span>
+                <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl bg-zinc-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => onChangePrintMode('all')}
+                    className={`min-h-[42px] rounded-lg px-2 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      printMode === 'all'
+                        ? 'bg-white text-zinc-900 shadow-xs'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    All ({totalPages})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangePrintMode('single')}
+                    className={`min-h-[42px] rounded-lg px-2 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      printMode === 'single'
+                        ? 'bg-white text-zinc-900 shadow-xs'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    Single Card
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangePrintMode('range')}
+                    className={`min-h-[42px] rounded-lg px-2 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      printMode === 'range'
+                        ? 'bg-white text-zinc-900 shadow-xs'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    Page Range
+                  </button>
+                </div>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">
-                {selectedCopies.length <= 5
-                  ? selectedCopies.map((c) => `#${c.copyNumber} ${c.recipientName}`).join(', ')
-                  : `${selectedCopies
-                      .slice(0, 3)
-                      .map((c) => `#${c.copyNumber} ${c.recipientName}`)
-                      .join(', ')} and ${selectedCopies.length - 3} more`}
-              </p>
+
+              {printMode === 'single' && (
+                <div>
+                  <label htmlFor="single-card-select" className="block text-xs font-semibold text-zinc-700">
+                    Choose Card Copy
+                  </label>
+                  <select
+                    id="single-card-select"
+                    value={singlePage}
+                    onChange={(e) => onChangeSinglePage(Number(e.target.value))}
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  >
+                    {deck.map((card) => (
+                      <option key={card.copyNumber} value={card.copyNumber}>
+                        Page {card.copyNumber} — {card.recipientName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {printMode === 'range' && (
+                <div>
+                  <label htmlFor="page-range-input" className="block text-xs font-semibold text-zinc-700">
+                    Enter Page Range (1–{totalPages})
+                  </label>
+                  <input
+                    id="page-range-input"
+                    type="text"
+                    value={rangeText}
+                    onChange={(e) => onChangeRangeText(e.target.value)}
+                    placeholder={`e.g. 1-${Math.min(4, totalPages)} or 2, 5-7`}
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none"
+                  />
+                  <p className="mt-1.5 text-xs text-zinc-500">
+                    Separate pages or ranges with commas (for example: 1-3, 6, 8-10).
+                  </p>
+                </div>
+              )}
+
+              {/* Error or Summary Readout */}
+              {!resolution.valid ? (
+                <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-800">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  <span>{resolution.error}</span>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold text-zinc-900">
+                    <span>Ready to Send to Printer</span>
+                    <span className="font-mono tabular-nums text-blue-700">
+                      {selectedCopies.length} {selectedCopies.length === 1 ? 'page' : 'pages'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">
+                    {selectedCopies.length <= 5
+                      ? selectedCopies.map((c) => `#${c.copyNumber} ${c.recipientName}`).join(', ')
+                      : `${selectedCopies
+                          .slice(0, 3)
+                          .map((c) => `#${c.copyNumber} ${c.recipientName}`)
+                          .join(', ')} and ${selectedCopies.length - 3} more`}
+                  </p>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="blank-copy-count" className="block text-xs font-semibold text-zinc-700">
+                  Number of Copies
+                </label>
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setClampedCopies(safeCopyCount - 1)}
+                    disabled={safeCopyCount <= 1}
+                    aria-label="Decrease copy count"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-35"
+                  >
+                    <Minus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <input
+                    id="blank-copy-count"
+                    type="number"
+                    min={1}
+                    max={MAX_BLANK_COPIES}
+                    step={1}
+                    value={safeCopyCount}
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      setClampedCopies(Number.isNaN(parsed) ? 1 : parsed);
+                    }}
+                    className="min-h-[44px] w-28 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-center font-mono text-base font-semibold text-zinc-900 tabular-nums focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setClampedCopies(safeCopyCount + 1)}
+                    disabled={safeCopyCount >= MAX_BLANK_COPIES}
+                    aria-label="Increase copy count"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-35"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+                <div className="flex items-center justify-between text-xs font-semibold text-zinc-900">
+                  <span>Ready to Send to Printer</span>
+                  <span className="font-mono tabular-nums text-blue-700">
+                    {safeCopyCount} {safeCopyCount === 1 ? 'copy' : 'copies'}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">
+                  {safeCopyCount === 1
+                    ? 'Printing 1 copy of this card (no gun names listed).'
+                    : `Printing ${safeCopyCount} identical copies of this card (no gun names listed).`}
+                </p>
+              </div>
             </div>
           )}
 
@@ -243,13 +319,13 @@ export const PrintConfirmModal: React.FC<PrintConfirmModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={!resolution.valid}
+            disabled={!canConfirm}
             onClick={onConfirmPrint}
             className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-zinc-300 sm:flex-initial"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
             <Check className="hidden h-4 w-4 sm:inline" aria-hidden="true" />
-            Confirm & Print ({resolution.valid ? selectedCopies.length : 0})
+            Confirm & Print ({confirmCount})
           </button>
         </div>
       </div>

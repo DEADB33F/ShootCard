@@ -1,6 +1,11 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CardDraft, GeneratedCardCopy, PaperSpec } from '../types/card';
-import { computeAutoFitNamesLayout, computeBagMetrics } from '../utils/cardLogic';
+import {
+  computeAutoFitNamesLayout,
+  computeBagMetrics,
+  getWatermarkFilter,
+  getWatermarkMaskStyle,
+} from '../utils/cardLogic';
 
 interface CardSheetProps {
   draft: CardDraft;
@@ -19,7 +24,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
 }) => {
   const scaleFactor = spec.panelHeightMm / 105;
   const hasNames = copy.orderedNames.length > 0;
-  const hasRightHeader = hasNames && draft.rightHeader.trim().length > 0;
+  const hasRightHeader = (draft.rightHeader ?? '').trim().length > 0;
 
   const baseMetrics = useMemo(
     () => computeAutoFitNamesLayout(copy.orderedNames, spec, hasRightHeader),
@@ -40,7 +45,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
   const [notesScale, setNotesScale] = useState(1);
   const [leftScale, setLeftScale] = useState(1);
 
-  const hasNotes = draft.leftNotes.trim().length > 0;
+  const hasNotes = (draft.leftNotes ?? '').trim().length > 0;
 
   useLayoutEffect(() => {
     setOverflowScale(1);
@@ -173,10 +178,14 @@ export const CardSheet: React.FC<CardSheetProps> = ({
               src={draft.leftWatermarkDataUrl}
               alt=""
               style={{
+                width: 'auto',
+                height: 'auto',
                 maxWidth: '86%',
                 maxHeight: '86%',
                 objectFit: 'contain',
                 opacity: draft.leftWatermarkOpacity,
+                filter: getWatermarkFilter(draft.leftWatermarkTone),
+                ...getWatermarkMaskStyle(draft.leftWatermarkFade),
               }}
             />
           </div>
@@ -208,7 +217,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 letterSpacing: '-0.015em',
               }}
             >
-              {draft.eventTitle.trim() || 'Day’s Bag'}
+              {draft.eventTitle.trim() || ''}
             </h2>
             {draft.locationOrHost.trim() && (
               <div
@@ -461,10 +470,14 @@ export const CardSheet: React.FC<CardSheetProps> = ({
               src={rightWatermarkSrc}
               alt=""
               style={{
+                width: 'auto',
+                height: 'auto',
                 maxWidth: '86%',
                 maxHeight: '86%',
                 objectFit: 'contain',
                 opacity: draft.rightWatermarkOpacity,
+                filter: getWatermarkFilter(draft.rightWatermarkTone),
+                ...getWatermarkMaskStyle(draft.rightWatermarkFade),
               }}
             />
           </div>
@@ -496,16 +509,18 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             >
               {draft.rightHeader}
             </h3>
-            <span
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: `${2.05 * scaleFactor}mm`,
-                color: '#71717A',
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              {copy.orderedNames.length}
-            </span>
+            {hasNames && (
+              <span
+                style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: `${2.05 * scaleFactor}mm`,
+                  color: '#71717A',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {copy.orderedNames.length}
+              </span>
+            )}
           </header>
         )}
 

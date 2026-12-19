@@ -40,10 +40,16 @@ export interface CardDraft {
   showCopyNumber: boolean;
   leftWatermarkDataUrl: string | null;
   leftWatermarkOpacity: number;
+  leftWatermarkFade: number;
+  leftWatermarkTone: WatermarkTone;
   useSameWatermarkOnBoth: boolean;
   rightWatermarkDataUrl: string | null;
   rightWatermarkOpacity: number;
+  rightWatermarkFade: number;
+  rightWatermarkTone: WatermarkTone;
 }
+
+export type WatermarkTone = 'color' | 'bw' | 'sepia';
 
 export interface GeneratedCardCopy {
   copyNumber: number; // 1-indexed
