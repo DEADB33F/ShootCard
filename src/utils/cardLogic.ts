@@ -6,9 +6,11 @@ import type {
   PaperSpec,
   PrintSelectionMode,
   QuarryEntry,
+  ReleasedQuarryEntry,
   SavedTemplate,
   SeasonDayRow,
   SeasonQuarryTotal,
+  SeasonSummaryAppearance,
   SeasonSummaryReport,
 } from '../types/card';
 
@@ -79,6 +81,48 @@ export const DEFAULT_CARD_DRAFT: CardDraft = {
   rightWatermarkFade: 0,
   rightWatermarkTone: 'color',
 };
+
+export const DEFAULT_SEASON_SUMMARY_APPEARANCE: SeasonSummaryAppearance = {
+  headerImageDataUrl: null,
+  headerImageTone: 'color',
+  watermarkDataUrl: null,
+  watermarkOpacity: 0.12,
+  watermarkFade: 0,
+  watermarkTone: 'color',
+};
+
+export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearance {
+  if (!input || typeof input !== 'object') {
+    return DEFAULT_SEASON_SUMMARY_APPEARANCE;
+  }
+  const raw = input as Partial<SeasonSummaryAppearance>;
+  return {
+    headerImageDataUrl:
+      typeof raw.headerImageDataUrl === 'string' && raw.headerImageDataUrl.length > 0
+        ? raw.headerImageDataUrl
+        : null,
+    headerImageTone:
+      raw.headerImageTone === 'bw' || raw.headerImageTone === 'sepia'
+        ? raw.headerImageTone
+        : DEFAULT_SEASON_SUMMARY_APPEARANCE.headerImageTone,
+    watermarkDataUrl:
+      typeof raw.watermarkDataUrl === 'string' && raw.watermarkDataUrl.length > 0
+        ? raw.watermarkDataUrl
+        : null,
+    watermarkOpacity:
+      typeof raw.watermarkOpacity === 'number' && Number.isFinite(raw.watermarkOpacity)
+        ? Math.max(0.03, Math.min(0.75, raw.watermarkOpacity))
+        : DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkOpacity,
+    watermarkFade:
+      typeof raw.watermarkFade === 'number' && Number.isFinite(raw.watermarkFade)
+        ? Math.max(0, Math.min(100, raw.watermarkFade))
+        : DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkFade,
+    watermarkTone:
+      raw.watermarkTone === 'bw' || raw.watermarkTone === 'sepia'
+        ? raw.watermarkTone
+        : DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkTone,
+  };
+}
 
 /**
  * Returns CSS mask styles that linearly fade all four edges of a watermark
@@ -452,7 +496,8 @@ export function computeBagMetrics(
  */
 export function buildSeasonSummary(
   templates: SavedTemplate[],
-  seasonLabel?: string
+  seasonLabel?: string,
+  releasedEntries: ReleasedQuarryEntry[] = []
 ): SeasonSummaryReport {
   const quarryMap = new Map<string, { displayName: string; total: number; daysRecorded: number }>();
   const days: SeasonDayRow[] = [];
@@ -509,13 +554,50 @@ export function buildSeasonSummary(
     });
   }
 
-  const quarryTotals: SeasonQuarryTotal[] = Array.from(quarryMap.values())
-    .map((entry) => ({
-      name: entry.displayName,
-      total: entry.total,
-      daysRecorded: entry.daysRecorded,
-    }))
-    .sort((a, b) => b.total - a.total);
+  // Merge released counts by species name (case-insensitive)
+  const releasedMap = new Map<string, { displayName: string; released: number }>();
+  let totalReleasedSum = 0;
+  let hasAnyReleased = false;
+
+  for (const entry of releasedEntries) {
+    const cleanName = entry.name.trim();
+    const qty = Number(String(entry.quantity).trim());
+    if (!cleanName || !Number.isFinite(qty) || qty <= 0) continue;
+    const key = cleanName.toLowerCase();
+    hasAnyReleased = true;
+    totalReleasedSum += qty;
+    const existing = releasedMap.get(key);
+    if (existing) {
+      existing.released += qty;
+    } else {
+      releasedMap.set(key, { displayName: cleanName, released: qty });
+    }
+    if (!quarryMap.has(key)) {
+      quarryMap.set(key, {
+        displayName: cleanName,
+        total: 0,
+        daysRecorded: 0,
+      });
+    }
+  }
+
+  const quarryTotals: SeasonQuarryTotal[] = Array.from(quarryMap.entries())
+    .map(([key, entry]) => {
+      const releasedInfo = releasedMap.get(key);
+      const released = releasedInfo && releasedInfo.released > 0 ? releasedInfo.released : null;
+      return {
+        name: entry.displayName,
+        total: entry.total,
+        daysRecorded: entry.daysRecorded,
+        released,
+        returnPercent: released !== null ? (entry.total / released) * 100 : null,
+      };
+    })
+    .sort((a, b) => b.total - a.total || (b.released ?? 0) - (a.released ?? 0));
+
+  const totalReleased = hasAnyReleased && totalReleasedSum > 0 ? totalReleasedSum : null;
+  const overallReturnPercent =
+    totalReleased !== null ? (totalBag / totalReleased) * 100 : null;
 
   return {
     seasonLabel: seasonLabel?.trim() || undefined,
@@ -525,9 +607,16 @@ export function buildSeasonSummary(
     bagOnCountedDays,
     countedDaysCount,
     seasonRatioLabel: formatShotRatio(totalShotsCounted, bagOnCountedDays),
+    totalReleased,
+    overallReturnPercent,
     quarryTotals,
     days,
   };
+}
+
+export function formatReturnPercent(pct: number | null): string | null {
+  if (pct === null || !Number.isFinite(pct)) return null;
+  return `${pct.toFixed(1).replace(/\.0$/, '')}%`;
 }
 
 function escapeCsvCell(value: string | number | null | undefined): string {
@@ -555,12 +644,37 @@ export function buildSeasonSummaryCsv(report: SeasonSummaryReport): string {
   lines.push(
     ['Season Shot Ratio', report.seasonRatioLabel ?? 'N/A'].map(escapeCsvCell).join(',')
   );
+  if (report.totalReleased !== null) {
+    lines.push(['Total Birds Released', report.totalReleased].map(escapeCsvCell).join(','));
+    lines.push(
+      ['Overall Return %', formatReturnPercent(report.overallReturnPercent) ?? 'N/A']
+        .map(escapeCsvCell)
+        .join(',')
+    );
+  }
   lines.push('');
 
   lines.push('QUARRY TOTALS');
-  lines.push(['Quarry', 'Total Bag', 'Days Recorded'].map(escapeCsvCell).join(','));
-  for (const q of report.quarryTotals) {
-    lines.push([q.name, q.total, q.daysRecorded].map(escapeCsvCell).join(','));
+  if (report.totalReleased !== null) {
+    lines.push(['Quarry', 'Total Bag', 'Days Recorded', 'Released', 'Return %'].map(escapeCsvCell).join(','));
+    for (const q of report.quarryTotals) {
+      lines.push(
+        [
+          q.name,
+          q.total,
+          q.daysRecorded,
+          q.released ?? '',
+          formatReturnPercent(q.returnPercent) ?? '',
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+    }
+  } else {
+    lines.push(['Quarry', 'Total Bag', 'Days Recorded'].map(escapeCsvCell).join(','));
+    for (const q of report.quarryTotals) {
+      lines.push([q.name, q.total, q.daysRecorded].map(escapeCsvCell).join(','));
+    }
   }
   lines.push('');
 

@@ -72,10 +72,20 @@ export interface BagMetrics {
   shotAverageLabel: string | null; // e.g. "4/1" or "5.5/1"
 }
 
+export interface ReleasedQuarryEntry {
+  id: string;
+  name: string;
+  quantity: string;
+}
+
+export type ReleasedBySeasonMap = Record<string, ReleasedQuarryEntry[]>;
+
 export interface SeasonQuarryTotal {
   name: string;
   total: number;
   daysRecorded: number;
+  released: number | null;
+  returnPercent: number | null;
 }
 
 export interface SeasonDayRow {
@@ -100,6 +110,17 @@ export interface SeasonSummaryReport {
   bagOnCountedDays: number;
   countedDaysCount: number;
   seasonRatioLabel: string | null;
+  totalReleased: number | null;
+  overallReturnPercent: number | null;
   quarryTotals: SeasonQuarryTotal[];
   days: SeasonDayRow[];
+}
+
+export interface SeasonSummaryAppearance {
+  headerImageDataUrl: string | null;
+  headerImageTone: WatermarkTone;
+  watermarkDataUrl: string | null;
+  watermarkOpacity: number;
+  watermarkFade: number;
+  watermarkTone: WatermarkTone;
 }

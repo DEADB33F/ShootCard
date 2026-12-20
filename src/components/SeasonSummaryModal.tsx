@@ -1,14 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Pencil, Printer, X } from 'lucide-react';
-import type { SavedTemplate, SeasonSummaryReport } from '../types/card';
+import { Download, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
+import type {
+  ReleasedBySeasonMap,
+  ReleasedQuarryEntry,
+  SavedTemplate,
+  SeasonSummaryAppearance,
+  SeasonSummaryReport,
+} from '../types/card';
 import {
   buildSeasonSummary,
   buildSeasonSummaryCsv,
+  formatReturnPercent,
   getCurrentSeason,
   getTemplateSeason,
   listAvailableSeasons,
   slugifySeasonLabel,
 } from '../utils/cardLogic';
+import { SeasonBagChart } from './SeasonBagChart';
+import { SeasonSummaryImageControls } from './SeasonSummaryImageControls';
 
 const ALL_SEASONS = '__all__';
 
@@ -16,8 +25,12 @@ interface SeasonSummaryModalProps {
   isOpen: boolean;
   onClose: () => void;
   savedTemplates: SavedTemplate[];
+  releasedBySeason: ReleasedBySeasonMap;
+  onChangeReleasedForSeason: (season: string, entries: ReleasedQuarryEntry[]) => void;
   onPrintSummary: (report: SeasonSummaryReport) => void;
   onEditSavedDay: (id: string) => void;
+  appearance: SeasonSummaryAppearance;
+  onChangeAppearance: (updater: (prev: SeasonSummaryAppearance) => SeasonSummaryAppearance) => void;
   initialSeason?: string | null;
 }
 
@@ -25,8 +38,12 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
   isOpen,
   onClose,
   savedTemplates,
+  releasedBySeason,
+  onChangeReleasedForSeason,
   onPrintSummary,
   onEditSavedDay,
+  appearance,
+  onChangeAppearance,
   initialSeason,
 }) => {
   const availableSeasons = useMemo(
@@ -79,11 +96,47 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
     [seasonTemplates, selectedIds]
   );
 
-  const seasonLabel = selectedSeason === ALL_SEASONS ? 'All Seasons' : selectedSeason;
+  const isViewingAll = selectedSeason === ALL_SEASONS;
+
+  // Released entries relevant to the current view
+  const currentSeasonReleasedEntries: ReleasedQuarryEntry[] = useMemo(() => {
+    if (!isViewingAll) {
+      return releasedBySeason[selectedSeason] ?? [];
+    }
+    // Aggregate released counts across the seasons represented in the active templates
+    const includedSeasons = new Set(activeTemplates.map((t) => getTemplateSeason(t)));
+    const combined: ReleasedQuarryEntry[] = [];
+    for (const season of includedSeasons) {
+      const list = releasedBySeason[season];
+      if (Array.isArray(list)) combined.push(...list);
+    }
+    return combined;
+  }, [isViewingAll, selectedSeason, releasedBySeason, activeTemplates]);
+
+  const seasonLabel = isViewingAll ? 'All Seasons' : selectedSeason;
   const report = useMemo(
-    () => buildSeasonSummary(activeTemplates, seasonLabel),
-    [activeTemplates, seasonLabel]
+    () => buildSeasonSummary(activeTemplates, seasonLabel, currentSeasonReleasedEntries),
+    [activeTemplates, seasonLabel, currentSeasonReleasedEntries]
   );
+
+  // Species from the bag that don't yet have a released row (for quick-add)
+  const suggestedSpecies = useMemo(() => {
+    if (isViewingAll) return [];
+    const existingKeys = new Set(
+      currentSeasonReleasedEntries
+        .map((e) => e.name.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const q of report.quarryTotals) {
+      const key = q.name.trim().toLowerCase();
+      if (!key || existingKeys.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      out.push(q.name);
+    }
+    return out;
+  }, [isViewingAll, currentSeasonReleasedEntries, report.quarryTotals]);
 
   if (!isOpen) return null;
 
@@ -113,6 +166,36 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
     }
   };
 
+  const handleAddReleasedEntry = (speciesName = '') => {
+    if (isViewingAll) return;
+    const next: ReleasedQuarryEntry[] = [
+      ...currentSeasonReleasedEntries,
+      {
+        id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: speciesName,
+        quantity: '',
+      },
+    ];
+    onChangeReleasedForSeason(selectedSeason, next);
+  };
+
+  const handleUpdateReleasedEntry = (
+    id: string,
+    patch: Partial<Pick<ReleasedQuarryEntry, 'name' | 'quantity'>>
+  ) => {
+    if (isViewingAll) return;
+    const next = currentSeasonReleasedEntries.map((entry) =>
+      entry.id === id ? { ...entry, ...patch } : entry
+    );
+    onChangeReleasedForSeason(selectedSeason, next);
+  };
+
+  const handleRemoveReleasedEntry = (id: string) => {
+    if (isViewingAll) return;
+    const next = currentSeasonReleasedEntries.filter((entry) => entry.id !== id);
+    onChangeReleasedForSeason(selectedSeason, next);
+  };
+
   const handleExportCsv = () => {
     const csv = buildSeasonSummaryCsv(report);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -135,7 +218,7 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
     onEditSavedDay(id);
   };
 
-  const isViewingAll = selectedSeason === ALL_SEASONS;
+  const hasReleased = report.totalReleased !== null;
 
   return (
     <div
@@ -150,7 +233,7 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
         <div className="flex items-start justify-between gap-4 border-b border-zinc-200 px-6 py-4">
           <div>
             <h2 id="season-summary-title" className="font-display text-lg font-semibold text-zinc-900">
-              End-of-Season Summary
+              Season Summary
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500">
               {isViewingAll ? 'All saved seasons' : `${selectedSeason} season`} · Ready to print or export
@@ -212,7 +295,7 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
               <div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-zinc-700">
-                    Included Shoot Days ({activeTemplates.length} of {seasonTemplates.length})
+                    Included Days ({activeTemplates.length} of {seasonTemplates.length})
                   </span>
                   <button
                     type="button"
@@ -249,36 +332,70 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
               </div>
 
               {/* Top Summary Figures */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <div className="text-xs text-zinc-500">Shoot Days</div>
-                  <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                    {report.daysCount}
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                    <div className="text-xs text-zinc-500">Shoot Days</div>
+                    <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                      {report.daysCount}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                    <div className="text-xs text-zinc-500">
+                      {isViewingAll ? 'Total Bag' : 'Season Bag'}
+                    </div>
+                    <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                      {report.totalBag}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                    <div className="text-xs text-zinc-500">
+                      Total Shots ({report.countedDaysCount}d)
+                    </div>
+                    <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                      {report.countedDaysCount > 0 ? report.totalShotsCounted : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                    <div className="text-xs text-zinc-500">Overall Average</div>
+                    <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                      {report.seasonRatioLabel ?? '—'}
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <div className="text-xs text-zinc-500">
-                    {isViewingAll ? 'Total Bag' : 'Season Bag'}
+
+                {hasReleased && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                      <div className="text-xs text-zinc-500">Total Birds Released</div>
+                      <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                        {report.totalReleased}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5">
+                      <div className="text-xs text-blue-800">Overall Return</div>
+                      <div className="mt-1 flex items-baseline gap-2">
+                        <span className="font-mono text-2xl font-bold text-blue-950 tabular-nums">
+                          {formatReturnPercent(report.overallReturnPercent) ?? '—'}
+                        </span>
+                        <span className="font-mono text-xs text-blue-800 tabular-nums">
+                          ({report.totalBag} / {report.totalReleased})
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                    {report.totalBag}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <div className="text-xs text-zinc-500">
-                    Total Shots ({report.countedDaysCount}d)
-                  </div>
-                  <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                    {report.countedDaysCount > 0 ? report.totalShotsCounted : '—'}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                  <div className="text-xs text-zinc-500">Overall Average</div>
-                  <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                    {report.seasonRatioLabel ?? '—'}
-                  </div>
-                </div>
+                )}
               </div>
+
+              {/* Daily Bag Trend Line Chart */}
+              {report.days.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900">Daily Bag Trend</h3>
+                  <div className="mt-2">
+                    <SeasonBagChart days={report.days} />
+                  </div>
+                </div>
+              )}
 
               {/* Quarry Totals Table */}
               <div>
@@ -294,7 +411,13 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                         <tr>
                           <th className="px-4 py-2.5">Quarry</th>
                           <th className="px-4 py-2.5 text-right">Days</th>
-                          <th className="px-4 py-2.5 text-right">Total Bag</th>
+                          <th className="px-4 py-2.5 text-right">Shot</th>
+                          {hasReleased && (
+                            <>
+                              <th className="px-4 py-2.5 text-right">Released</th>
+                              <th className="px-4 py-2.5 text-right">Return</th>
+                            </>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-200 bg-white">
@@ -307,8 +430,35 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                             <td className="px-4 py-2.5 text-right font-mono font-semibold text-zinc-900 tabular-nums">
                               {q.total}
                             </td>
+                            {hasReleased && (
+                              <>
+                                <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums">
+                                  {q.released !== null ? q.released : '—'}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-mono font-semibold text-blue-800 tabular-nums">
+                                  {formatReturnPercent(q.returnPercent) ?? '—'}
+                                </td>
+                              </>
+                            )}
                           </tr>
                         ))}
+                        {hasReleased && (
+                          <tr className="border-t border-zinc-300 bg-zinc-50/80 font-semibold">
+                            <td className="px-4 py-2.5 text-zinc-900">Overall Total</td>
+                            <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums">
+                              {report.daysCount}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono text-zinc-900 tabular-nums">
+                              {report.totalBag}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono text-zinc-700 tabular-nums">
+                              {report.totalReleased}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono text-blue-800 tabular-nums">
+                              {formatReturnPercent(report.overallReturnPercent) ?? '—'}
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -361,6 +511,96 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                     </div>
                   ))}
                 </div>
+              </div>
+
+              {/* Birds Released (Per-Season Return Calculator) */}
+              <div className="border-t border-zinc-200 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-900">
+                      Birds Released{isViewingAll ? '' : ` (${selectedSeason})`}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {isViewingAll
+                        ? 'Select a specific season above to edit released counts. Combined totals are shown above.'
+                        : 'Enter how many of each species were released to calculate return percentages.'}
+                    </p>
+                  </div>
+                </div>
+
+                {!isViewingAll && (
+                  <div className="mt-3 space-y-2.5">
+                    {suggestedSpecies.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-zinc-500">Quick add:</span>
+                        {suggestedSpecies.map((species) => (
+                          <button
+                            key={species}
+                            type="button"
+                            onClick={() => handleAddReleasedEntry(species)}
+                            className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100"
+                          >
+                            <Plus className="h-3 w-3" aria-hidden="true" />
+                            {species}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {currentSeasonReleasedEntries.map((entry) => (
+                      <div key={entry.id} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={entry.name}
+                          onChange={(e) =>
+                            handleUpdateReleasedEntry(entry.id, { name: e.target.value })
+                          }
+                          placeholder="Species (e.g. Pheasants)"
+                          aria-label="Released quarry species"
+                          className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                        />
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          step={1}
+                          value={entry.quantity}
+                          onChange={(e) =>
+                            handleUpdateReleasedEntry(entry.id, { quantity: e.target.value })
+                          }
+                          placeholder="Released"
+                          aria-label={`Number of ${entry.name || 'species'} released`}
+                          className="min-h-[42px] w-28 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-right font-mono text-sm font-semibold text-zinc-900 tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:w-32"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveReleasedEntry(entry.id)}
+                          aria-label={`Remove ${entry.name || 'released species'}`}
+                          className="flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+
+                    <button
+                      type="button"
+                      onClick={() => handleAddReleasedEntry('')}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-dashed border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:border-zinc-400 hover:bg-zinc-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Add Released Species
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Printout Header Image & Watermark */}
+              <div className="border-t border-zinc-200 pt-5">
+                <SeasonSummaryImageControls
+                  appearance={appearance}
+                  onChange={onChangeAppearance}
+                />
               </div>
             </>
           )}

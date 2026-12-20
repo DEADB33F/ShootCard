@@ -32,13 +32,17 @@ import type {
   CardFontStyle,
   PaperPresetId,
   PrintSelectionMode,
+  ReleasedBySeasonMap,
+  ReleasedQuarryEntry,
   SavedTemplate,
+  SeasonSummaryAppearance,
   SeasonSummaryReport,
 } from './types/card';
 import {
   checkDateWithinTwoDays,
   computeBagMetrics,
   DEFAULT_CARD_DRAFT,
+  DEFAULT_SEASON_SUMMARY_APPEARANCE,
   findSavedDaysWithMatchingDate,
   formatTodayShootDate,
   generatePersonalizedDeck,
@@ -49,6 +53,7 @@ import {
   PAPER_SPECS,
   parseNamesList,
   resolvePrintPages,
+  sanitizeSeasonAppearance,
 } from './utils/cardLogic';
 import {
   buildBackupPayload,
@@ -57,6 +62,7 @@ import {
   idbSet,
   loadWithMigration,
   parseBackupJson,
+  sanitizeReleasedBySeason,
   STORAGE_KEYS,
 } from './utils/storage';
 
@@ -227,6 +233,11 @@ export default function App() {
     return seasons[0] ?? current;
   });
 
+  const [releasedBySeason, setReleasedBySeason] = useState<ReleasedBySeasonMap>({});
+  const [seasonAppearance, setSeasonAppearance] = useState<SeasonSummaryAppearance>(
+    DEFAULT_SEASON_SUMMARY_APPEARANCE
+  );
+
   const [pendingBackup, setPendingBackup] = useState<GameCardBackupPayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
@@ -236,10 +247,18 @@ export default function App() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [migratedDraft, migratedTemplates, migratedEditingId] = await Promise.all([
+      const [
+        migratedDraft,
+        migratedTemplates,
+        migratedEditingId,
+        migratedReleased,
+        migratedSeasonAppearance,
+      ] = await Promise.all([
         loadWithMigration<Partial<CardDraft>>(STORAGE_KEYS.DRAFT),
         loadWithMigration<SavedTemplate[]>(STORAGE_KEYS.TEMPLATES),
         loadWithMigration<string>(STORAGE_KEYS.EDITING_ID, (raw) => raw.trim() || undefined),
+        loadWithMigration<ReleasedBySeasonMap>(STORAGE_KEYS.RELEASED_BIRDS),
+        loadWithMigration<SeasonSummaryAppearance>(STORAGE_KEYS.SEASON_APPEARANCE),
       ]);
       if (!active) return;
 
@@ -263,6 +282,12 @@ export default function App() {
             ? migratedEditingId
             : null
         );
+      }
+      if (migratedReleased !== undefined) {
+        setReleasedBySeason(sanitizeReleasedBySeason(migratedReleased));
+      }
+      if (migratedSeasonAppearance !== undefined) {
+        setSeasonAppearance(sanitizeSeasonAppearance(migratedSeasonAppearance));
       }
 
       storageReadyRef.current = true;
@@ -291,6 +316,23 @@ export default function App() {
       void idbDelete(STORAGE_KEYS.EDITING_ID);
     }
   }, [editingSavedDayId]);
+
+  useEffect(() => {
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.RELEASED_BIRDS, releasedBySeason);
+  }, [releasedBySeason]);
+
+  useEffect(() => {
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.SEASON_APPEARANCE, seasonAppearance);
+  }, [seasonAppearance]);
+
+  const handleChangeReleasedForSeason = (season: string, entries: ReleasedQuarryEntry[]) => {
+    setReleasedBySeason((prev) => ({
+      ...prev,
+      [season]: entries,
+    }));
+  };
 
   useEffect(() => {
     const handleAfterPrint = () => {
@@ -486,7 +528,7 @@ export default function App() {
 
   const handleExportBackup = () => {
     setBackupError(null);
-    const payload = buildBackupPayload(draft, savedTemplates);
+    const payload = buildBackupPayload(draft, savedTemplates, releasedBySeason);
     const json = JSON.stringify(payload, null, 2);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -526,6 +568,9 @@ export default function App() {
       if (pendingBackup.currentDraft) {
         setDraft(sanitizeDraft(pendingBackup.currentDraft));
       }
+      if (pendingBackup.releasedBySeason) {
+        setReleasedBySeason(sanitizeReleasedBySeason(pendingBackup.releasedBySeason));
+      }
       setSaveNotice(`Restored ${incoming.length} saved days`);
     } else {
       setSavedTemplates((prev) => {
@@ -540,6 +585,10 @@ export default function App() {
         }
         return Array.from(byId.values());
       });
+      if (pendingBackup.releasedBySeason) {
+        const incomingReleased = sanitizeReleasedBySeason(pendingBackup.releasedBySeason);
+        setReleasedBySeason((prev) => ({ ...incomingReleased, ...prev }));
+      }
       setSaveNotice(`Merged ${incoming.length} saved days`);
     }
 
@@ -785,9 +834,6 @@ export default function App() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-zinc-900">Saved Shoot Days</h3>
-            <p className="text-xs text-zinc-500">
-              Edit past days if late birds are picked, or view the season summary
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {editingSavedDayId ? (
@@ -800,14 +846,6 @@ export default function App() {
                 Update Day
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={handleSaveNewDay}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap shrink-0"
-            >
-              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              Save as New
-            </button>
             <button
               type="button"
               onClick={() => setIsSeasonModalOpen(true)}
@@ -947,7 +985,7 @@ export default function App() {
           </>
         ) : (
           <p className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-4 text-center text-xs text-zinc-500">
-            Tap Save Day after each shoot to build an editable log and end-of-season summary.
+            Saved days will be displayed and be editable here
           </p>
         )}
 
@@ -981,7 +1019,9 @@ export default function App() {
         <div className="mt-3">
           <CloudBackupSection
             savedCount={savedTemplates.length}
-            buildCurrentBackup={() => buildBackupPayload(draft, savedTemplates)}
+            buildCurrentBackup={() =>
+              buildBackupPayload(draft, savedTemplates, releasedBySeason)
+            }
             onBackupLoaded={(payload) => {
               setBackupError(null);
               setPendingBackup(payload);
@@ -1173,7 +1213,7 @@ export default function App() {
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 whitespace-nowrap shrink-0"
                 >
                   <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  Save Day
+                  Save New Day
                 </button>
               )}
               <button
@@ -1194,9 +1234,9 @@ export default function App() {
               <div>
                 <span className="font-semibold">
                   Editing saved shoot day: {activeSavedTemplate.name}
-                </span>
-                <span className="ml-2 text-blue-800">
-                  Update the bag, notes, or season to keep your season summary accurate.
+                  {activeSavedTemplate.draft.eventDate.trim()
+                    ? ` · ${activeSavedTemplate.draft.eventDate.trim()}`
+                    : ''}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1224,13 +1264,6 @@ export default function App() {
                   className="min-h-[34px] rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap"
                 >
                   Save Changes
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveNewDay}
-                  className="min-h-[34px] rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100 whitespace-nowrap"
-                >
-                  Save as New
                 </button>
                 <button
                   type="button"
@@ -1556,14 +1589,18 @@ export default function App() {
         isOpen={isSeasonModalOpen}
         onClose={() => setIsSeasonModalOpen(false)}
         savedTemplates={savedTemplates}
+        releasedBySeason={releasedBySeason}
+        onChangeReleasedForSeason={handleChangeReleasedForSeason}
         onPrintSummary={handlePrintSeasonSummary}
         onEditSavedDay={handleEditSavedDayById}
+        appearance={seasonAppearance}
+        onChangeAppearance={setSeasonAppearance}
         initialSeason={effectiveSeasonFilter}
       />
 
       {/* Print Output: Either A4 Season Summary Report or Exact-Millimeter Shoot Cards */}
       {seasonPrintReport ? (
-        <SeasonSummaryPrintSheet report={seasonPrintReport} />
+        <SeasonSummaryPrintSheet report={seasonPrintReport} appearance={seasonAppearance} />
       ) : (
         <PrintDeck
           draft={draft}
