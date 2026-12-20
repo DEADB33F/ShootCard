@@ -14,6 +14,7 @@ import {
   getCurrentSeason,
   getTemplateSeason,
   listAvailableSeasons,
+  parseShootDate,
   slugifySeasonLabel,
 } from '../utils/cardLogic';
 import { SeasonBagChart } from './SeasonBagChart';
@@ -87,8 +88,25 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
   }, [isOpen, savedTemplates, initialSeason]);
 
   const seasonTemplates = useMemo(() => {
-    if (selectedSeason === ALL_SEASONS) return savedTemplates;
-    return savedTemplates.filter((t) => getTemplateSeason(t) === selectedSeason);
+    const filtered =
+      selectedSeason === ALL_SEASONS
+        ? savedTemplates
+        : savedTemplates.filter((t) => getTemplateSeason(t) === selectedSeason);
+    return filtered
+      .map((tpl, idx) => ({
+        tpl,
+        idx,
+        time: parseShootDate(tpl.draft.eventDate || tpl.updatedAt)?.getTime() ?? null,
+      }))
+      .sort((a, b) => {
+        if (a.time !== null && b.time !== null && a.time !== b.time) {
+          return a.time - b.time;
+        }
+        if (a.time !== null && b.time === null) return -1;
+        if (a.time === null && b.time !== null) return 1;
+        return a.idx - b.idx;
+      })
+      .map((item) => item.tpl);
   }, [savedTemplates, selectedSeason]);
 
   const activeTemplates = useMemo(
@@ -219,6 +237,11 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
   };
 
   const hasReleased = report.totalReleased !== null;
+  const showShootName =
+    new Set(report.days.map((d) => d.title.trim().toLowerCase())).size > 1;
+  const defaultHeaderTitle = isViewingAll
+    ? 'Shoot Summary — All Seasons'
+    : `Season Summary — ${selectedSeason}`;
 
   return (
     <div
@@ -231,12 +254,27 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
         <div className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-zinc-300 sm:hidden" />
 
         <div className="flex items-start justify-between gap-4 border-b border-zinc-200 px-6 py-4">
-          <div>
-            <h2 id="season-summary-title" className="font-display text-lg font-semibold text-zinc-900">
-              Season Summary
-            </h2>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <input
+                id="season-summary-title"
+                type="text"
+                value={appearance.headerTitle}
+                onChange={(e) =>
+                  onChangeAppearance((prev) => ({
+                    ...prev,
+                    headerTitle: e.target.value,
+                  }))
+                }
+                placeholder={defaultHeaderTitle}
+                aria-label="Season summary header title"
+                title="Click to edit the header shown on the printout"
+                className="w-full min-w-0 rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 -ml-1.5 font-display text-lg font-semibold text-zinc-900 placeholder:text-zinc-900 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+              />
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+            </div>
             <p className="mt-0.5 text-xs text-zinc-500">
-              {isViewingAll ? 'All saved seasons' : `${selectedSeason} season`} · Ready to print or export
+              {isViewingAll ? 'All saved seasons' : `${selectedSeason} season`} · Editable header used on printout
             </p>
           </div>
           <button
@@ -473,11 +511,20 @@ export const SeasonSummaryModal: React.FC<SeasonSummaryModalProps> = ({
                     <div key={day.id} className="p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-sm font-semibold text-zinc-900">{day.title}</span>
-                          <span className="ml-2 text-xs text-zinc-500">
-                            {isViewingAll ? `${day.season} · ` : ''}
-                            {day.date}
-                          </span>
+                          {showShootName ? (
+                            <>
+                              <span className="text-sm font-semibold text-zinc-900">{day.title}</span>
+                              <span className="ml-2 text-xs text-zinc-500">
+                                {isViewingAll ? `${day.season} · ` : ''}
+                                {day.date}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-sm font-semibold text-zinc-900">
+                              {isViewingAll ? `${day.season} · ` : ''}
+                              {day.date}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-3">
                           <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-zinc-700">

@@ -117,6 +117,7 @@ export interface SeasonSummaryReport {
 }
 
 export interface SeasonSummaryAppearance {
+  headerTitle: string;
   headerImageDataUrl: string | null;
   headerImageTone: WatermarkTone;
   watermarkDataUrl: string | null;

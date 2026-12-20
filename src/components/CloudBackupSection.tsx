@@ -234,7 +234,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
           title: 'GameCard Backup',
           files: [file],
         });
-        onNotify('Opened share sheet for iCloud Drive');
+        onNotify('Opened share sheet for iCloud');
         return;
       }
     } catch (err) {
@@ -243,7 +243,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
       }
     }
 
-    // Fallback: download so user can move it into iCloud Drive / Files
+    // Fallback: download so user can move it into iCloud / Files
     onExportLocalFile();
   };
 
@@ -391,7 +391,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         )}
       </div>
 
-      {/* iCloud Drive Shortcut (uses native device share / file picker) */}
+      {/* iCloud Shortcut (uses native device share / file picker) */}
       <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 space-y-2">
         <span className="block text-xs font-semibold text-zinc-900">iCloud</span>
         <p className="text-xs text-zinc-500">
@@ -404,7 +404,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap"
           >
             <Share className="h-3.5 w-3.5" aria-hidden="true" />
-            Save to iCloud Drive
+            Save to iCloud
           </button>
           <button
             type="button"
@@ -417,7 +417,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         </div>
       </div>
 
-      {/* Existing Local File Export / Import */}
+      {/* Local File Export / Import */}
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <button
           type="button"

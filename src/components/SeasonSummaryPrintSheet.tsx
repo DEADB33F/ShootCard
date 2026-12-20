@@ -26,6 +26,14 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
   const hasReleased = report.totalReleased !== null;
   const headerImage = appearance?.headerImageDataUrl ?? null;
   const watermarkImage = appearance?.watermarkDataUrl ?? null;
+  const defaultHeaderTitle = report.seasonLabel
+    ? report.seasonLabel === 'All Seasons'
+      ? 'Shoot Summary — All Seasons'
+      : `Season Summary — ${report.seasonLabel}`
+    : 'Season Summary';
+  const resolvedHeaderTitle = appearance?.headerTitle?.trim() || defaultHeaderTitle;
+  const showShootColumn =
+    new Set(report.days.map((d) => d.title.trim().toLowerCase())).size > 1;
 
   return (
     <div className="print-only-container season-print-sheet bg-white text-zinc-900" aria-hidden="true">
@@ -105,16 +113,8 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
               margin: 0,
             }}
           >
-            {report.seasonLabel
-              ? report.seasonLabel === 'All Seasons'
-                ? 'Shoot Summary — All Seasons'
-                : `Season Shoot Summary — ${report.seasonLabel}`
-              : 'Season Shoot Summary'}
+            {resolvedHeaderTitle}
           </h1>
-          <div style={{ fontSize: '11px', color: '#52525B', marginTop: '4px' }}>
-            Generated {new Date().toLocaleDateString()} · {report.daysCount}{' '}
-            {report.daysCount === 1 ? 'Shoot Day' : 'Shoot Days'}
-          </div>
         </header>
 
         {/* Key Metrics */}
@@ -195,7 +195,6 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
 
         {/* Quarry Totals */}
         <div style={{ marginBottom: '20px', breakInside: 'avoid' }}>
-          <h2 style={{ fontSize: '12.5px', fontWeight: 700, margin: '0 0 6px' }}>Quarry Breakdown</h2>
           <table
             style={{
               width: '100%',
@@ -260,12 +259,11 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
         </div>
 
         {/* Shoot Days Ledger */}
-        <h2 style={{ fontSize: '12.5px', fontWeight: 700, margin: '0 0 6px' }}>Shoot Days Log</h2>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #18181B', textAlign: 'left' }}>
               <th style={{ padding: '6px 4px' }}>Date</th>
-              <th style={{ padding: '6px 4px' }}>Shoot</th>
+              {showShootColumn && <th style={{ padding: '6px 4px' }}>Shoot</th>}
               <th style={{ padding: '6px 4px' }}>Bag Breakdown</th>
               <th style={{ padding: '6px 4px', textAlign: 'right' }}>Bag</th>
               <th style={{ padding: '6px 4px', textAlign: 'right' }}>Shots / Avg</th>
@@ -278,15 +276,24 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
                   {report.seasonLabel === 'All Seasons' ? `${day.season} · ` : ''}
                   {day.date}
                 </td>
-                <td style={{ padding: '6px 4px' }}>
-                  <div style={{ fontWeight: 600 }}>{day.title}</div>
-                  {day.notes && (
+                {showShootColumn && (
+                  <td style={{ padding: '6px 4px' }}>
+                    <div style={{ fontWeight: 600 }}>{day.title}</div>
+                    {day.notes && (
+                      <div style={{ fontSize: '9.5px', color: '#52525B', marginTop: '2px' }}>
+                        {day.notes}
+                      </div>
+                    )}
+                  </td>
+                )}
+                <td style={{ padding: '6px 4px', color: '#3F3F46' }}>
+                  <div>{day.quarrySummary || '—'}</div>
+                  {!showShootColumn && day.notes && (
                     <div style={{ fontSize: '9.5px', color: '#52525B', marginTop: '2px' }}>
                       {day.notes}
                     </div>
                   )}
                 </td>
-                <td style={{ padding: '6px 4px', color: '#3F3F46' }}>{day.quarrySummary || '—'}</td>
                 <td style={{ padding: '6px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
                   {day.totalBag}
                 </td>

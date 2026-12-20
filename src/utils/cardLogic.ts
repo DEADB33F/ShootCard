@@ -83,6 +83,7 @@ export const DEFAULT_CARD_DRAFT: CardDraft = {
 };
 
 export const DEFAULT_SEASON_SUMMARY_APPEARANCE: SeasonSummaryAppearance = {
+  headerTitle: '',
   headerImageDataUrl: null,
   headerImageTone: 'color',
   watermarkDataUrl: null,
@@ -97,6 +98,7 @@ export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearanc
   }
   const raw = input as Partial<SeasonSummaryAppearance>;
   return {
+    headerTitle: typeof raw.headerTitle === 'string' ? raw.headerTitle : '',
     headerImageDataUrl:
       typeof raw.headerImageDataUrl === 'string' && raw.headerImageDataUrl.length > 0
         ? raw.headerImageDataUrl
@@ -599,6 +601,23 @@ export function buildSeasonSummary(
   const overallReturnPercent =
     totalReleased !== null ? (totalBag / totalReleased) * 100 : null;
 
+  // Sort days chronologically ascending (first day of the season at the top)
+  const sortedDays = days
+    .map((day, idx) => ({
+      day,
+      idx,
+      time: parseShootDate(day.date)?.getTime() ?? null,
+    }))
+    .sort((a, b) => {
+      if (a.time !== null && b.time !== null && a.time !== b.time) {
+        return a.time - b.time;
+      }
+      if (a.time !== null && b.time === null) return -1;
+      if (a.time === null && b.time !== null) return 1;
+      return a.idx - b.idx;
+    })
+    .map((item) => item.day);
+
   return {
     seasonLabel: seasonLabel?.trim() || undefined,
     daysCount: templates.length,
@@ -610,7 +629,7 @@ export function buildSeasonSummary(
     totalReleased,
     overallReturnPercent,
     quarryTotals,
-    days,
+    days: sortedDays,
   };
 }
 
