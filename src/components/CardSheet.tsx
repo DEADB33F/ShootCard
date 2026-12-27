@@ -91,9 +91,8 @@ export const CardSheet: React.FC<CardSheetProps> = ({
   const quarryDensity =
     (visibleCount > 7 ? 0.82 : visibleCount > 5 ? 0.9 : 1) * leftScale;
 
-  const titleFontFamily =
+  const cardFontFamily =
     draft.fontStyle === 'editorial' ? 'var(--font-display)' : 'var(--font-sans)';
-  const bodyFontFamily = 'var(--font-sans)';
 
   const effectiveFontMm = +(baseMetrics.fontSizeMm * overflowScale).toFixed(2);
   const effectiveTopMm = +(baseMetrics.topNameSizeMm * overflowScale).toFixed(2);
@@ -116,7 +115,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
         gridTemplateColumns: '1fr 1fr',
         position: 'relative',
         boxSizing: 'border-box',
-        fontFamily: bodyFontFamily,
+        fontFamily: cardFontFamily,
         overflow: 'hidden',
       }}
     >
@@ -201,7 +200,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             )}
             <h2
               style={{
-                fontFamily: titleFontFamily,
                 fontSize: `${3.85 * scaleFactor * leftScale}mm`,
                 lineHeight: 1.15,
                 fontWeight: 600,
@@ -264,7 +262,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                   </span>
                   <span
                     style={{
-                      fontFamily: 'var(--font-mono)',
                       fontSize: `${3.1 * scaleFactor * quarryDensity}mm`,
                       lineHeight: 1.22,
                       fontWeight: 600,
@@ -319,7 +316,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
               </span>
               <span
                 style={{
-                  fontFamily: 'var(--font-mono)',
                   fontSize: `${3.25 * scaleFactor * leftScale}mm`,
                   fontWeight: 700,
                   color: '#18181B',
@@ -349,7 +345,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 </span>
                 <span
                   style={{
-                    fontFamily: 'var(--font-mono)',
                     fontSize: `${2.7 * scaleFactor * leftScale}mm`,
                     fontWeight: 600,
                     color: '#27272A',
@@ -380,7 +375,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 </span>
                 <span
                   style={{
-                    fontFamily: 'var(--font-mono)',
                     fontSize: `${2.7 * scaleFactor * leftScale}mm`,
                     fontWeight: 600,
                     color: '#27272A',
@@ -489,7 +483,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           >
             <h3
               style={{
-                fontFamily: titleFontFamily,
                 fontSize: `${3.35 * scaleFactor}mm`,
                 lineHeight: 1.2,
                 fontWeight: 600,
@@ -502,7 +495,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             {hasNames && (
               <span
                 style={{
-                  fontFamily: 'var(--font-mono)',
                   fontSize: `${2.05 * scaleFactor}mm`,
                   color: '#71717A',
                   fontVariantNumeric: 'tabular-nums',

@@ -127,8 +127,7 @@ export function createBlankShootDayDraft(defaults: AppDefaults = DEFAULT_APP_DEF
 }
 
 export function normalizePaperPreset(raw: unknown): PaperPresetId {
-  if (raw === 'a6' || raw === 'a6_flat') return 'a6';
-  if (raw === 'a5' || raw === 'a5_folded_a6') return 'a5';
+  if (raw === 'a6' || raw === 'a5') return raw;
   return DEFAULT_SHOOT_DAY_DRAFT.paperPreset;
 }
 
@@ -154,65 +153,25 @@ function sanitizeQuarryItems(raw: unknown): QuarryEntry[] {
     }));
 }
 
-/**
- * Sanitizes a ShootDayDraft while transparently migrating legacy GameCard/CardDraft
- * field names (`eventDate`, `locationOrHost`, `leftNotes`, `rightHeader`, `namesRaw`,
- * `showFoldGuideInPrint` / `showFoldGuideOnPreview`).
- */
 export function sanitizeShootDayDraft(rawInput: unknown): ShootDayDraft {
   if (!rawInput || typeof rawInput !== 'object') {
     return DEFAULT_SHOOT_DAY_DRAFT;
   }
   const raw = rawInput as Record<string, unknown>;
 
-  const shootDate =
-    typeof raw.shootDate === 'string'
-      ? raw.shootDate
-      : typeof raw.eventDate === 'string'
-        ? raw.eventDate
-        : DEFAULT_SHOOT_DAY_DRAFT.shootDate;
-
-  const dayDetails =
-    typeof raw.dayDetails === 'string'
-      ? raw.dayDetails
-      : typeof raw.locationOrHost === 'string'
-        ? raw.locationOrHost
-        : DEFAULT_SHOOT_DAY_DRAFT.dayDetails;
-
-  const dayNotes =
-    typeof raw.dayNotes === 'string'
-      ? raw.dayNotes
-      : typeof raw.leftNotes === 'string'
-        ? raw.leftNotes
-        : DEFAULT_SHOOT_DAY_DRAFT.dayNotes;
-
-  const gunsHeader =
-    typeof raw.gunsHeader === 'string'
-      ? raw.gunsHeader
-      : typeof raw.rightHeader === 'string'
-        ? raw.rightHeader
-        : DEFAULT_SHOOT_DAY_DRAFT.gunsHeader;
-
-  const gunsListRaw =
-    typeof raw.gunsListRaw === 'string'
-      ? raw.gunsListRaw
-      : typeof raw.namesRaw === 'string'
-        ? raw.namesRaw
-        : DEFAULT_SHOOT_DAY_DRAFT.gunsListRaw;
-
-  const showFoldLine =
-    typeof raw.showFoldLine === 'boolean'
-      ? raw.showFoldLine
-      : typeof raw.showFoldGuideInPrint === 'boolean'
-        ? raw.showFoldGuideInPrint
-        : typeof raw.showFoldGuideOnPreview === 'boolean'
-          ? raw.showFoldGuideOnPreview
-          : DEFAULT_SHOOT_DAY_DRAFT.showFoldLine;
-
   return {
-    shootDate,
-    dayDetails,
-    dayNotes,
+    shootDate:
+      typeof raw.shootDate === 'string'
+        ? raw.shootDate
+        : DEFAULT_SHOOT_DAY_DRAFT.shootDate,
+    dayDetails:
+      typeof raw.dayDetails === 'string'
+        ? raw.dayDetails
+        : DEFAULT_SHOOT_DAY_DRAFT.dayDetails,
+    dayNotes:
+      typeof raw.dayNotes === 'string'
+        ? raw.dayNotes
+        : DEFAULT_SHOOT_DAY_DRAFT.dayNotes,
     quarryItems: sanitizeQuarryItems(raw.quarryItems),
     shotCount:
       typeof raw.shotCount === 'string'
@@ -224,17 +183,26 @@ export function sanitizeShootDayDraft(rawInput: unknown): ShootDayDraft {
       typeof raw.showShotAverage === 'boolean'
         ? raw.showShotAverage
         : DEFAULT_SHOOT_DAY_DRAFT.showShotAverage,
-    gunsHeader,
+    gunsHeader:
+      typeof raw.gunsHeader === 'string'
+        ? raw.gunsHeader
+        : DEFAULT_SHOOT_DAY_DRAFT.gunsHeader,
     highlightTopName:
       typeof raw.highlightTopName === 'boolean'
         ? raw.highlightTopName
         : DEFAULT_SHOOT_DAY_DRAFT.highlightTopName,
-    gunsListRaw,
+    gunsListRaw:
+      typeof raw.gunsListRaw === 'string'
+        ? raw.gunsListRaw
+        : DEFAULT_SHOOT_DAY_DRAFT.gunsListRaw,
     paperPreset: normalizePaperPreset(raw.paperPreset),
     fontStyle: raw.fontStyle === 'editorial' || raw.fontStyle === 'clean'
       ? raw.fontStyle
       : DEFAULT_SHOOT_DAY_DRAFT.fontStyle,
-    showFoldLine,
+    showFoldLine:
+      typeof raw.showFoldLine === 'boolean'
+        ? raw.showFoldLine
+        : DEFAULT_SHOOT_DAY_DRAFT.showFoldLine,
     leftWatermarkDataUrl:
       typeof raw.leftWatermarkDataUrl === 'string' && raw.leftWatermarkDataUrl.length > 0
         ? raw.leftWatermarkDataUrl
@@ -274,10 +242,6 @@ export function sanitizeShootDayDraft(rawInput: unknown): ShootDayDraft {
   };
 }
 
-/**
- * Sanitizes an array of saved shoot days, transparently migrating legacy SavedTemplate
- * entries into ShootDayRecord entries with a unified `seasonLabel`.
- */
 export function sanitizeShootDayRecords(input: unknown): ShootDayRecord[] {
   if (!Array.isArray(input)) return [];
   const results: ShootDayRecord[] = [];
@@ -298,26 +262,10 @@ export function sanitizeShootDayRecords(input: unknown): ShootDayRecord[] {
             year: 'numeric',
           });
 
-    let seasonLabel = typeof obj.seasonLabel === 'string' ? obj.seasonLabel.trim() : '';
-    if (!seasonLabel) {
-      const legacySeason = typeof obj.season === 'string' ? obj.season.trim() : '';
-      const legacyTitle =
-        typeof rawDraft.eventTitle === 'string'
-          ? rawDraft.eventTitle.trim()
-          : typeof obj.name === 'string' && obj.name.trim() !== 'Untitled Shoot Day'
-            ? obj.name.trim()
-            : '';
-
-      if (legacyTitle && legacySeason && !legacyTitle.includes(legacySeason)) {
-        seasonLabel = `${legacyTitle} - ${legacySeason}`;
-      } else if (legacyTitle) {
-        seasonLabel = legacyTitle;
-      } else if (legacySeason) {
-        seasonLabel = legacySeason;
-      } else {
-        seasonLabel = inferSeasonFromDate(draft.shootDate || updatedAt);
-      }
-    }
+    const seasonLabel =
+      typeof obj.seasonLabel === 'string' && obj.seasonLabel.trim()
+        ? obj.seasonLabel.trim()
+        : inferSeasonFromDate(draft.shootDate || updatedAt);
 
     const id =
       typeof obj.id === 'string' && obj.id.trim()

@@ -58,7 +58,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
           Printout Images
         </h3>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Add a header image or page watermark to the season summary printout. Uploaded images are saved to your custom library.
+          Add a shoot logo / header image, add / edit page watermark
         </p>
       </div>
 

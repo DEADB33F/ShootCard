@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import type { ShootDayDraft } from '../types/gamebook';
 import { getWatermarkFilter, getWatermarkMaskStyle } from '../utils/gamebookLogic';
-import { idbSet, loadWithMigration, STORAGE_KEYS } from '../utils/storage';
+import { idbGet, idbSet, STORAGE_KEYS } from '../utils/storage';
 import {
   CustomLibraryGrid,
   SketchPickerGrid,
@@ -48,16 +48,6 @@ function sanitizeUiState(input: unknown): WatermarkUiState {
   };
 }
 
-function loadUiState(): WatermarkUiState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.WATERMARK_UI);
-    if (!raw) return DEFAULT_UI_STATE;
-    return sanitizeUiState(JSON.parse(raw));
-  } catch {
-    return DEFAULT_UI_STATE;
-  }
-}
-
 interface WatermarkControlsProps {
   draft: ShootDayDraft;
   onChange: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
@@ -68,16 +58,16 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
   const rightInputRef = useRef<HTMLInputElement | null>(null);
   const { customImages, uploadError, addImageFromFile, deleteCustomImage } =
     useCustomImageLibrary();
-  const [uiState, setUiState] = useState<WatermarkUiState>(loadUiState);
+  const [uiState, setUiState] = useState<WatermarkUiState>(DEFAULT_UI_STATE);
   const uiReadyRef = useRef<boolean>(false);
 
   useEffect(() => {
     let active = true;
     void (async () => {
-      const migratedUi = await loadWithMigration<WatermarkUiState>(STORAGE_KEYS.WATERMARK_UI);
+      const savedUi = await idbGet<WatermarkUiState>(STORAGE_KEYS.WATERMARK_UI);
       if (!active) return;
-      if (migratedUi !== undefined) {
-        setUiState(sanitizeUiState(migratedUi));
+      if (savedUi !== undefined) {
+        setUiState(sanitizeUiState(savedUi));
       }
       uiReadyRef.current = true;
     })();

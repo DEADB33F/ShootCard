@@ -112,11 +112,6 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
               ({count})
             </span>
           </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {knownGunNames.length > 0
-              ? 'Autocomplete suggests guns from previous shoot days.'
-              : 'Enter names one at a time or paste a list.'}
-          </p>
         </div>
 
         <div className="flex items-center gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">

@@ -18,92 +18,48 @@ export const STORAGE_KEYS = {
   THEME_MODE: 'gamebook_theme_mode_v1',
 } as const;
 
-export const LEGACY_STORAGE_KEYS: Record<string, string> = {
-  [STORAGE_KEYS.DRAFT]: 'cardpress_current_draft_v1',
-  [STORAGE_KEYS.SHOOT_DAYS]: 'cardpress_saved_templates_v1',
-  [STORAGE_KEYS.EDITING_ID]: 'cardpress_editing_saved_id_v1',
-  [STORAGE_KEYS.CUSTOM_WATERMARKS]: 'cardpress_custom_watermarks_v1',
-  [STORAGE_KEYS.WATERMARK_UI]: 'cardpress_watermark_ui_v1',
-  [STORAGE_KEYS.RELEASED_BIRDS]: 'cardpress_released_birds_v1',
-  [STORAGE_KEYS.SEASON_APPEARANCE]: 'cardpress_season_appearance_v1',
-};
-
 const DB_NAME = 'gamebook_db_v1';
-const LEGACY_DB_NAME = 'gamecard_db_v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
-let legacyDbPromise: Promise<IDBDatabase | null> | null = null;
 
 function isIndexedDbAvailable(): boolean {
   return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
 }
 
-function openNamedDatabase(name: string): Promise<IDBDatabase | null> {
-  if (!isIndexedDbAvailable()) return Promise.resolve(null);
-  return new Promise<IDBDatabase | null>((resolve) => {
-    try {
-      const request = window.indexedDB.open(name, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
 function openDatabase(): Promise<IDBDatabase | null> {
-  if (!dbPromise) {
-    dbPromise = openNamedDatabase(DB_NAME);
-  }
-  return dbPromise;
-}
-
-function openLegacyDatabase(): Promise<IDBDatabase | null> {
   if (!isIndexedDbAvailable()) return Promise.resolve(null);
-  if (!legacyDbPromise) {
-    legacyDbPromise = new Promise<IDBDatabase | null>((resolve) => {
+  if (!dbPromise) {
+    dbPromise = new Promise<IDBDatabase | null>((resolve) => {
       try {
-        // Avoid creating legacy DB if it never existed by checking databases() when available
-        if (typeof window.indexedDB.databases === 'function') {
-          window.indexedDB
-            .databases()
-            .then((dbs) => {
-              const exists = dbs.some((d) => d.name === LEGACY_DB_NAME);
-              if (!exists) {
-                resolve(null);
-                return;
-              }
-              openNamedDatabase(LEGACY_DB_NAME).then(resolve, () => resolve(null));
-            })
-            .catch(() => resolve(null));
-        } else {
-          openNamedDatabase(LEGACY_DB_NAME).then(resolve, () => resolve(null));
-        }
+        const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+        request.onblocked = () => resolve(null);
       } catch {
         resolve(null);
       }
     });
   }
-  return legacyDbPromise;
+  return dbPromise;
 }
 
-async function idbGetFrom(db: IDBDatabase | null, key: string): Promise<unknown> {
+export async function idbGet<T>(key: string): Promise<T | undefined> {
+  const db = await openDatabase();
   if (!db) return undefined;
-  return new Promise<unknown>((resolve) => {
+  return new Promise<T | undefined>((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(key);
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => resolve(req.result as T | undefined);
       req.onerror = () => resolve(undefined);
     } catch {
       resolve(undefined);
@@ -111,30 +67,9 @@ async function idbGetFrom(db: IDBDatabase | null, key: string): Promise<unknown>
   });
 }
 
-export async function idbGet<T>(key: string): Promise<T | undefined> {
-  const db = await openDatabase();
-  if (!db) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw === null) return undefined;
-      return JSON.parse(raw) as T;
-    } catch {
-      return undefined;
-    }
-  }
-  return (await idbGetFrom(db, key)) as T | undefined;
-}
-
 export async function idbSet<T>(key: string, value: T): Promise<boolean> {
   const db = await openDatabase();
-  if (!db) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  if (!db) return false;
 
   return new Promise<boolean>((resolve) => {
     try {
@@ -152,14 +87,7 @@ export async function idbSet<T>(key: string, value: T): Promise<boolean> {
 
 export async function idbDelete(key: string): Promise<void> {
   const db = await openDatabase();
-  if (!db) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // Ignore
-    }
-    return;
-  }
+  if (!db) return;
 
   await new Promise<void>((resolve) => {
     try {
@@ -173,63 +101,6 @@ export async function idbDelete(key: string): Promise<void> {
       resolve();
     }
   });
-}
-
-/**
- * Reads a key from GameBook IndexedDB, transparently migrating legacy values
- * from either `gamecard_db_v1` IndexedDB (`cardpress_*` keys) or localStorage.
- */
-export async function loadWithMigration<T>(
-  key: string,
-  parseLegacy?: (raw: string) => T | undefined
-): Promise<T | undefined> {
-  const existing = await idbGet<T>(key);
-  if (existing !== undefined) return existing;
-
-  // 1. Check legacy GameCard IndexedDB under legacy key name
-  const legacyKey = LEGACY_STORAGE_KEYS[key];
-  if (legacyKey) {
-    const legacyDb = await openLegacyDatabase();
-    const fromLegacyDb = await idbGetFrom(legacyDb, legacyKey);
-    if (fromLegacyDb !== undefined) {
-      await idbSet(key, fromLegacyDb as T);
-      return fromLegacyDb as T;
-    }
-  }
-
-  // 2. Check localStorage under new key or legacy key
-  if (typeof localStorage === 'undefined') return undefined;
-
-  const candidateKeys = legacyKey ? [key, legacyKey] : [key];
-  for (const candidate of candidateKeys) {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem(candidate);
-    } catch {
-      continue;
-    }
-    if (raw === null) continue;
-
-    let parsed: T | undefined;
-    try {
-      parsed = parseLegacy ? parseLegacy(raw) : (JSON.parse(raw) as T);
-    } catch {
-      continue;
-    }
-    if (parsed === undefined) continue;
-
-    const saved = await idbSet(key, parsed);
-    if (saved && isIndexedDbAvailable()) {
-      try {
-        localStorage.removeItem(candidate);
-      } catch {
-        // Ignore
-      }
-    }
-    return parsed;
-  }
-
-  return undefined;
 }
 
 export interface GameBookBackupPayload {
@@ -307,9 +178,6 @@ export function buildBackupPayload(
   };
 }
 
-/**
- * Parses both current GameBook v2 backups and legacy GameCard v1 backups.
- */
 export function parseBackupJson(rawText: string): GameBookBackupPayload {
   let parsed: unknown;
   try {
@@ -323,17 +191,11 @@ export function parseBackupJson(rawText: string): GameBookBackupPayload {
   }
 
   const obj = parsed as Record<string, unknown>;
-  const rawRecords = Array.isArray(obj.shootDays)
-    ? obj.shootDays
-    : Array.isArray(obj.savedTemplates)
-      ? obj.savedTemplates
-      : null;
-
-  if (!rawRecords) {
+  if (!Array.isArray(obj.shootDays)) {
     throw new Error('Backup file is missing shoot days data.');
   }
 
-  const shootDays = sanitizeShootDayRecords(rawRecords);
+  const shootDays = sanitizeShootDayRecords(obj.shootDays);
 
   const hasValidDraft =
     Boolean(obj.currentDraft) &&

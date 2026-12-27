@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
 import type { WatermarkTone } from '../types/gamebook';
 import { compressWatermarkImage } from '../utils/gamebookLogic';
-import { idbSet, loadWithMigration, STORAGE_KEYS } from '../utils/storage';
+import { idbGet, idbSet, STORAGE_KEYS } from '../utils/storage';
 
 export const TONE_OPTIONS: Array<{ value: WatermarkTone; label: string }> = [
   { value: 'color', label: 'Colour' },
@@ -47,29 +47,19 @@ export function sanitizeCustomWatermarks(input: unknown): CustomWatermarkItem[] 
   );
 }
 
-export function loadCustomWatermarks(): CustomWatermarkItem[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_WATERMARKS);
-    if (!raw) return [];
-    return sanitizeCustomWatermarks(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
-
 export function useCustomImageLibrary() {
-  const [customImages, setCustomImages] = useState<CustomWatermarkItem[]>(loadCustomWatermarks);
+  const [customImages, setCustomImages] = useState<CustomWatermarkItem[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     void (async () => {
-      const migratedImages = await loadWithMigration<CustomWatermarkItem[]>(
+      const savedImages = await idbGet<CustomWatermarkItem[]>(
         STORAGE_KEYS.CUSTOM_WATERMARKS
       );
       if (!active) return;
-      if (migratedImages !== undefined) {
-        setCustomImages(sanitizeCustomWatermarks(migratedImages));
+      if (savedImages !== undefined) {
+        setCustomImages(sanitizeCustomWatermarks(savedImages));
       }
     })();
 

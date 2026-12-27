@@ -79,9 +79,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
               Appearance
             </h2>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Auto follows your device or browser light/dark preference. Card previews and printouts stay white paper.
-            </p>
           </div>
 
           <div
@@ -118,7 +115,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           Backup, Restore & Sync
         </h2>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Sync your shoot log across devices or export a local backup file. Uploaded custom images are excluded from JSON backups.
+          Sync your shgamebook across devices or export a local backup file.
         </p>
 
         <input

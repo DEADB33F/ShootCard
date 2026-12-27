@@ -124,7 +124,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
   if (seasonDays.length === 0) {
     return (
       <section className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
-        <h2 className="font-display text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
           No shoot days logged for {activeSeasonLabel || 'this season'}
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
@@ -159,7 +159,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                 }
                 aria-label="Report shoot name and year heading"
                 title="Edit shoot name / year heading for printout"
-                className="-ml-2 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-0.5 font-display text-xl font-semibold text-zinc-900 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-2xl dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:focus:border-blue-500 dark:focus:bg-zinc-800"
+                className="-ml-2 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-xl font-semibold text-zinc-900 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-2xl dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:focus:border-blue-500 dark:focus:bg-zinc-800"
               />
               <Pencil className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
             </div>
@@ -182,7 +182,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
             </div>
 
             <p className="pt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              {includedDays.length} of {seasonDays.length} days included · Both lines above are editable and appear on the printout
+              {includedDays.length} of {seasonDays.length} days included
             </p>
           </div>
 
@@ -354,10 +354,10 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Shoot Day Log ({includedDays.length} of {seasonDays.length} included)
+                Shoot Log ({includedDays.length} of {seasonDays.length} included)
               </h3>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                Uncheck a day to exclude it from the season totals, chart, CSV export, and printout.
+                Uncheck a day to exclude it from the season totals
               </p>
             </div>
             <button
@@ -473,7 +473,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
             Birds Released ({activeSeasonLabel})
           </h3>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Enter how many of each species were released to calculate return percentages above.
+            Used to calculate return percentages
           </p>
 
           <div className="mt-3 space-y-2.5">
@@ -553,9 +553,6 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
 
         {/* Export CSV tucked cleanly at the bottom */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-5 dark:border-zinc-800">
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Export the included shoot days and totals for use in a spreadsheet.
-          </p>
           <button
             type="button"
             disabled={report.daysCount === 0}

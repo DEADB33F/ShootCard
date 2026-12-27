@@ -11,7 +11,6 @@ import { type GameBookBackupPayload, parseBackupJson } from './storage';
 
 export const SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 export const DRIVE_BACKUP_FILENAME = 'gamebook-backup.json';
-const LEGACY_DRIVE_BACKUP_FILENAME = 'gamecard-backup.json';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -106,7 +105,7 @@ export async function findGameBookDriveBackup(
   accessToken: string
 ): Promise<DriveBackupFileMeta | null> {
   const query = encodeURIComponent(
-    `(name='${DRIVE_BACKUP_FILENAME}' or name='${LEGACY_DRIVE_BACKUP_FILENAME}') and trashed=false`
+    `name='${DRIVE_BACKUP_FILENAME}' and trashed=false`
   );
   const url = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=modifiedTime desc&pageSize=10&fields=files(id,name,modifiedTime,size)`;
   const res = await fetch(url, {
@@ -116,9 +115,7 @@ export async function findGameBookDriveBackup(
     await handleDriveResponseError(res);
   }
   const data = (await res.json()) as { files?: DriveBackupFileMeta[] };
-  const files = data.files ?? [];
-  const current = files.find((f) => f.name === DRIVE_BACKUP_FILENAME);
-  return current ?? files[0] ?? null;
+  return data.files?.[0] ?? null;
 }
 
 export async function uploadGameBookDriveBackup(

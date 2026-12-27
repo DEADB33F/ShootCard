@@ -59,59 +59,12 @@ import {
   buildBackupPayload,
   type GameBookBackupPayload,
   idbDelete,
+  idbGet,
   idbSet,
-  loadWithMigration,
   parseBackupJson,
   sanitizeReleasedBySeason,
   STORAGE_KEYS,
 } from './utils/storage';
-
-function loadInitialActiveSeason(initialDays: ShootDayRecord[]): string {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEYS.ACTIVE_SEASON);
-    if (saved && saved.trim()) return saved.trim();
-  } catch {
-    // Ignore storage read errors
-  }
-  const seasons = listAvailableSeasons(initialDays);
-  if (seasons.length > 0) return seasons[0];
-  return getCurrentSeason();
-}
-
-function loadInitialDraft(): ShootDayDraft {
-  try {
-    const raw =
-      localStorage.getItem(STORAGE_KEYS.DRAFT) ??
-      localStorage.getItem('cardpress_current_draft_v1');
-    if (!raw) return DEFAULT_SHOOT_DAY_DRAFT;
-    return sanitizeShootDayDraft(JSON.parse(raw));
-  } catch {
-    return DEFAULT_SHOOT_DAY_DRAFT;
-  }
-}
-
-function loadInitialShootDays(): ShootDayRecord[] {
-  try {
-    const raw =
-      localStorage.getItem(STORAGE_KEYS.SHOOT_DAYS) ??
-      localStorage.getItem('cardpress_saved_templates_v1');
-    if (!raw) return [];
-    return sanitizeShootDayRecords(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
-
-function loadInitialEditingDayId(): string | null {
-  try {
-    const id =
-      localStorage.getItem(STORAGE_KEYS.EDITING_ID) ??
-      localStorage.getItem('cardpress_editing_saved_id_v1');
-    return id && id.trim().length > 0 ? id : null;
-  } catch {
-    return null;
-  }
-}
 
 function loadInitialThemeMode(): ThemeMode {
   try {
@@ -122,12 +75,10 @@ function loadInitialThemeMode(): ThemeMode {
 }
 
 export default function App() {
-  const [shootDays, setShootDays] = useState<ShootDayRecord[]>(loadInitialShootDays);
-  const [draft, setDraft] = useState<ShootDayDraft>(loadInitialDraft);
-  const [editingDayId, setEditingDayId] = useState<string | null>(loadInitialEditingDayId);
-  const [activeSeasonLabel, setActiveSeasonLabel] = useState<string>(() =>
-    loadInitialActiveSeason(loadInitialShootDays())
-  );
+  const [shootDays, setShootDays] = useState<ShootDayRecord[]>([]);
+  const [draft, setDraft] = useState<ShootDayDraft>(DEFAULT_SHOOT_DAY_DRAFT);
+  const [editingDayId, setEditingDayId] = useState<string | null>(null);
+  const [activeSeasonLabel, setActiveSeasonLabel] = useState<string>(() => getCurrentSeason());
   const [seasonInputText, setSeasonInputText] = useState<string>(activeSeasonLabel);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('log');
@@ -158,24 +109,50 @@ export default function App() {
   const [backupError, setBackupError] = useState<string | null>(null);
 
   const storageReadyRef = React.useRef<boolean>(false);
+  const isPrintingRef = React.useRef<boolean>(false);
 
-  // Apply light/auto/dark theme to documentElement and subscribe to system changes in 'auto' mode
+  // Apply light/auto/dark theme to documentElement and subscribe to system changes in 'auto' mode.
+  // Skip toggling while Print Preview is active so Chromium/WebKit print light-mode emulation
+  // doesn't flip the visible studio UI behind the dialog back to light mode.
   useEffect(() => {
     const root = document.documentElement;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const shouldBeDark = themeMode === 'dark' || (themeMode === 'auto' && media.matches);
+    const colorSchemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+    const printMedia = window.matchMedia('print');
+    const apply = (ignorePrintGuard = false) => {
+      if (!ignorePrintGuard && (isPrintingRef.current || printMedia.matches)) {
+        return;
+      }
+      const shouldBeDark = themeMode === 'dark' || (themeMode === 'auto' && colorSchemeMedia.matches);
       root.classList.toggle('dark', shouldBeDark);
     };
-    apply();
+    apply(true);
     try {
       localStorage.setItem(STORAGE_KEYS.THEME_MODE, themeMode);
     } catch {
       // Ignore storage write errors
     }
-    if (themeMode !== 'auto') return;
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
+    const handleBeforePrint = () => {
+      isPrintingRef.current = true;
+    };
+    const handleAfterPrint = () => {
+      isPrintingRef.current = false;
+      apply(true);
+    };
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    if (themeMode !== 'auto') {
+      return () => {
+        window.removeEventListener('beforeprint', handleBeforePrint);
+        window.removeEventListener('afterprint', handleAfterPrint);
+      };
+    }
+    const handleColorSchemeChange = () => apply(false);
+    colorSchemeMedia.addEventListener('change', handleColorSchemeChange);
+    return () => {
+      colorSchemeMedia.removeEventListener('change', handleColorSchemeChange);
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
   }, [themeMode]);
 
   // Keep the visible season text input synced when activeSeasonLabel changes externally
@@ -183,63 +160,63 @@ export default function App() {
     setSeasonInputText(activeSeasonLabel);
   }, [activeSeasonLabel]);
 
-  // Hydrate & automatically migrate legacy GameCard/cardpress data into GameBook IndexedDB
+  // Hydrate workspace state from GameBook IndexedDB
   useEffect(() => {
     let active = true;
     void (async () => {
       const [
-        migratedDraft,
-        migratedDays,
-        migratedEditingId,
-        migratedActiveSeason,
-        migratedReleased,
-        migratedSummaryAppearance,
-        migratedDefaults,
-        migratedThemeMode,
+        storedDraft,
+        storedDays,
+        storedEditingId,
+        storedActiveSeason,
+        storedReleased,
+        storedSummaryAppearance,
+        storedDefaults,
+        storedThemeMode,
       ] = await Promise.all([
-        loadWithMigration<unknown>(STORAGE_KEYS.DRAFT),
-        loadWithMigration<unknown>(STORAGE_KEYS.SHOOT_DAYS),
-        loadWithMigration<string>(STORAGE_KEYS.EDITING_ID, (raw) => raw.trim() || undefined),
-        loadWithMigration<string>(STORAGE_KEYS.ACTIVE_SEASON, (raw) => raw.trim() || undefined),
-        loadWithMigration<unknown>(STORAGE_KEYS.RELEASED_BIRDS),
-        loadWithMigration<unknown>(STORAGE_KEYS.SEASON_APPEARANCE),
-        loadWithMigration<unknown>(STORAGE_KEYS.APP_DEFAULTS),
-        loadWithMigration<string>(STORAGE_KEYS.THEME_MODE, (raw) => sanitizeThemeMode(raw)),
+        idbGet<unknown>(STORAGE_KEYS.DRAFT),
+        idbGet<unknown>(STORAGE_KEYS.SHOOT_DAYS),
+        idbGet<string>(STORAGE_KEYS.EDITING_ID),
+        idbGet<string>(STORAGE_KEYS.ACTIVE_SEASON),
+        idbGet<unknown>(STORAGE_KEYS.RELEASED_BIRDS),
+        idbGet<unknown>(STORAGE_KEYS.SEASON_APPEARANCE),
+        idbGet<unknown>(STORAGE_KEYS.APP_DEFAULTS),
+        idbGet<string>(STORAGE_KEYS.THEME_MODE),
       ]);
       if (!active) return;
 
       let loadedDays: ShootDayRecord[] = [];
-      if (migratedDays !== undefined) {
-        loadedDays = sanitizeShootDayRecords(migratedDays);
+      if (storedDays !== undefined) {
+        loadedDays = sanitizeShootDayRecords(storedDays);
         setShootDays(loadedDays);
       }
-      if (migratedDraft !== undefined) {
-        setDraft(sanitizeShootDayDraft(migratedDraft));
+      if (storedDraft !== undefined) {
+        setDraft(sanitizeShootDayDraft(storedDraft));
       }
-      if (migratedEditingId !== undefined) {
+      if (storedEditingId !== undefined) {
         setEditingDayId(
-          typeof migratedEditingId === 'string' && migratedEditingId.trim().length > 0
-            ? migratedEditingId
+          typeof storedEditingId === 'string' && storedEditingId.trim().length > 0
+            ? storedEditingId
             : null
         );
       }
-      if (migratedActiveSeason && migratedActiveSeason.trim()) {
-        setActiveSeasonLabel(migratedActiveSeason.trim());
+      if (storedActiveSeason && storedActiveSeason.trim()) {
+        setActiveSeasonLabel(storedActiveSeason.trim());
       } else if (loadedDays.length > 0) {
         const seasons = listAvailableSeasons(loadedDays);
         if (seasons[0]) setActiveSeasonLabel(seasons[0]);
       }
-      if (migratedReleased !== undefined) {
-        setReleasedBySeason(sanitizeReleasedBySeason(migratedReleased));
+      if (storedReleased !== undefined) {
+        setReleasedBySeason(sanitizeReleasedBySeason(storedReleased));
       }
-      if (migratedSummaryAppearance !== undefined) {
-        setSummaryAppearance(sanitizeSeasonAppearance(migratedSummaryAppearance));
+      if (storedSummaryAppearance !== undefined) {
+        setSummaryAppearance(sanitizeSeasonAppearance(storedSummaryAppearance));
       }
-      if (migratedDefaults !== undefined) {
-        setAppDefaults(sanitizeAppDefaults(migratedDefaults));
+      if (storedDefaults !== undefined) {
+        setAppDefaults(sanitizeAppDefaults(storedDefaults));
       }
-      if (migratedThemeMode !== undefined) {
-        setThemeMode(sanitizeThemeMode(migratedThemeMode));
+      if (storedThemeMode !== undefined) {
+        setThemeMode(sanitizeThemeMode(storedThemeMode));
       }
 
       storageReadyRef.current = true;
@@ -271,8 +248,12 @@ export default function App() {
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
+    const hasSavedDayInSeason = shootDays.some(
+      (day) => getRecordSeasonLabel(day) === activeSeasonLabel
+    );
+    if (!hasSavedDayInSeason) return;
     void idbSet(STORAGE_KEYS.ACTIVE_SEASON, activeSeasonLabel);
-  }, [activeSeasonLabel]);
+  }, [activeSeasonLabel, shootDays]);
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
@@ -307,10 +288,17 @@ export default function App() {
   }, [saveNotice]);
 
   // Derived collections
-  const availableSeasons = useMemo(
-    () => listAvailableSeasons(shootDays, [activeSeasonLabel]),
+  const savedSeasons = useMemo(() => listAvailableSeasons(shootDays), [shootDays]);
+  const isCurrentSeasonUnsaved = useMemo(
+    () => !shootDays.some((day) => getRecordSeasonLabel(day) === activeSeasonLabel),
     [shootDays, activeSeasonLabel]
   );
+  const availableSeasons = useMemo(() => {
+    if (activeSeasonLabel.trim() && isCurrentSeasonUnsaved) {
+      return [activeSeasonLabel, ...savedSeasons];
+    }
+    return savedSeasons;
+  }, [savedSeasons, activeSeasonLabel, isCurrentSeasonUnsaved]);
 
   const seasonDays = useMemo(() => {
     const matching = shootDays.filter(
@@ -320,6 +308,7 @@ export default function App() {
   }, [shootDays, activeSeasonLabel]);
 
   const activeSeasonIndex = availableSeasons.indexOf(activeSeasonLabel);
+  const isViewingMostRecentSeason = activeSeasonIndex <= 0;
 
   const knownGunNames = useMemo(() => collectKnownGunNames(shootDays), [shootDays]);
   const parsedGuns = useMemo(() => parseGunsList(draft.gunsListRaw), [draft.gunsListRaw]);
@@ -459,7 +448,7 @@ export default function App() {
     const base = getCurrentSeason();
     let candidate = base;
     let suffix = 2;
-    while (availableSeasons.includes(candidate)) {
+    while (savedSeasons.includes(candidate)) {
       candidate = `${base} (${suffix})`;
       suffix += 1;
     }
@@ -469,7 +458,7 @@ export default function App() {
     setEditingDayId(null);
     setPreviewIndex(0);
     setActiveTab('log');
-    setSaveNotice(`Started "${candidate}"`);
+    setSaveNotice('New season ready — save a day to keep it');
   };
 
   // Day CRUD handlers
@@ -622,11 +611,13 @@ export default function App() {
   };
 
   const handlePrintCards = () => {
+    isPrintingRef.current = true;
     setSeasonPrintReport(null);
     window.setTimeout(() => window.print(), 120);
   };
 
   const handlePrintSummary = (report: SeasonSummaryReport) => {
+    isPrintingRef.current = true;
     setSeasonPrintReport(report);
     window.setTimeout(() => window.print(), 140);
   };
@@ -743,7 +734,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('log')}
-              className="inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-zinc-100"
+              className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-zinc-100"
             >
               <img
                 src="./favicon-pheasant.png"
@@ -839,8 +830,8 @@ export default function App() {
 
           {/* Single Editable Shoot / Season Selector Bar */}
           <div className="border-t border-zinc-200/80 bg-zinc-50/90 dark:border-zinc-800 dark:bg-zinc-900/70">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-xl">
+            <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-2 sm:px-6">
+              <div className="flex w-full min-w-0 items-center gap-1.5 sm:max-w-xl">
                 <button
                   type="button"
                   disabled={
@@ -872,41 +863,41 @@ export default function App() {
                   placeholder="Estate Name - 2026/27"
                   aria-label="Active shoot and season name"
                   title="Edit to rename this shoot/season across all saved days"
-                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-center font-display text-sm font-semibold text-zinc-900 placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
+                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-center text-sm font-semibold text-zinc-900 placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
                 />
 
-                <button
-                  type="button"
-                  disabled={availableSeasons.length <= 1 || activeSeasonIndex <= 0}
-                  onClick={() => handleCycleSeason('next')}
-                  aria-label="Next season or shoot"
-                  title="Next season"
-                  className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                >
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                {isViewingMostRecentSeason ? (
+                  <button
+                    type="button"
+                    disabled={isCurrentSeasonUnsaved}
+                    onClick={handleStartNewSeason}
+                    aria-label="New season"
+                    title={
+                      isCurrentSeasonUnsaved
+                        ? 'Save a day before creating another season'
+                        : 'New season'
+                    }
+                    className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleCycleSeason('next')}
+                    aria-label="Next season or shoot"
+                    title="Next season"
+                    className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
 
                 <datalist id="gamebook-season-options">
                   {availableSeasons.map((season) => (
                     <option key={season} value={season} />
                   ))}
                 </datalist>
-              </div>
-
-              <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
-                <span className="tabular-nums whitespace-nowrap">
-                  {seasonDays.length === 0
-                    ? 'No days yet'
-                    : `${seasonDays.length} ${seasonDays.length === 1 ? 'day' : 'days'}`}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleStartNewSeason}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  New Season
-                </button>
               </div>
             </div>
           </div>

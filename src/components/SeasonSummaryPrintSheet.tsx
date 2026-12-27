@@ -111,7 +111,6 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           )}
           <h1
             style={{
-              fontFamily: 'var(--font-display)',
               fontSize: '21px',
               fontWeight: 600,
               margin: 0,
