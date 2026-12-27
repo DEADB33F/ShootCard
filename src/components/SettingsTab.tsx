@@ -1,12 +1,14 @@
 import React, { useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
-import type { AppDefaults, PaperPresetId } from '../types/gamebook';
+import { Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
+import type { AppDefaults, PaperPresetId, ThemeMode } from '../types/gamebook';
 import { PAPER_SPECS } from '../utils/gamebookLogic';
 import type { GameBookBackupPayload } from '../utils/storage';
 import { CloudBackupSection } from './CloudBackupSection';
 import { PWAInstallButton } from './PWAStatus';
 
 interface SettingsTabProps {
+  themeMode: ThemeMode;
+  onChangeThemeMode: (mode: ThemeMode) => void;
   savedDaysCount: number;
   appDefaults: AppDefaults;
   onChangeAppDefaults: (updater: (prev: AppDefaults) => AppDefaults) => void;
@@ -22,7 +24,19 @@ interface SettingsTabProps {
   onNotify: (msg: string) => void;
 }
 
+const THEME_OPTIONS: Array<{
+  value: ThemeMode;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { value: 'light', label: 'Light', icon: <Sun className="h-4 w-4" aria-hidden="true" /> },
+  { value: 'auto', label: 'Auto', icon: <Monitor className="h-4 w-4" aria-hidden="true" /> },
+  { value: 'dark', label: 'Dark', icon: <Moon className="h-4 w-4" aria-hidden="true" /> },
+];
+
 export const SettingsTab: React.FC<SettingsTabProps> = ({
+  themeMode,
+  onChangeThemeMode,
   savedDaysCount,
   appDefaults,
   onChangeAppDefaults,
@@ -58,10 +72,52 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {/* Appearance */}
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              Appearance
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              Auto follows your device or browser light/dark preference. Card previews and printouts stay white paper.
+            </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Theme mode"
+            className="inline-grid grid-cols-3 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-700 dark:bg-zinc-800"
+          >
+            {THEME_OPTIONS.map((opt) => {
+              const active = themeMode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeThemeMode(opt.value)}
+                  className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-950 dark:text-zinc-100'
+                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  {opt.icon}
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       {/* Backup, Restore & Sync */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-        <h2 className="text-base font-semibold text-zinc-900">Backup, Restore & Sync</h2>
-        <p className="mt-0.5 text-xs text-zinc-500">
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+          Backup, Restore & Sync
+        </h2>
+        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
           Sync your shoot log across devices or export a local backup file. Uploaded custom images are excluded from JSON backups.
         </p>
 
@@ -85,19 +141,19 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
 
         {backupError && (
-          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
             {backupError}
           </div>
         )}
 
         {pendingBackup && (
-          <div className="mt-3 space-y-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-950">
+          <div className="mt-3 space-y-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-100">
             <div>
               <span className="font-semibold">
                 Backup ready: {pendingBackup.shootDays.length}{' '}
                 {pendingBackup.shootDays.length === 1 ? 'shoot day' : 'shoot days'}
               </span>
-              <span className="ml-1.5 text-blue-800">
+              <span className="ml-1.5 text-blue-800 dark:text-blue-300">
                 (from {pendingBackup.exportedAt.slice(0, 10)})
               </span>
             </div>
@@ -105,21 +161,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <button
                 type="button"
                 onClick={() => onApplyBackup('merge')}
-                className="min-h-[36px] rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+                className="min-h-[36px] rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
               >
                 Merge with Existing
               </button>
               <button
                 type="button"
                 onClick={() => onApplyBackup('replace')}
-                className="min-h-[36px] rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100"
+                className="min-h-[36px] rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100 dark:border-blue-800 dark:bg-zinc-900 dark:text-blue-200 dark:hover:bg-blue-950"
               >
                 Replace All
               </button>
               <button
                 type="button"
                 onClick={onCancelPendingBackup}
-                className="min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                className="min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-900/40"
               >
                 Cancel
               </button>
@@ -129,10 +185,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </section>
 
       {/* New Day Defaults */}
-      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-        <div className="border-b border-zinc-200 pb-3">
-          <h2 className="text-base font-semibold text-zinc-900">New Day Defaults</h2>
-          <p className="mt-0.5 text-xs text-zinc-500">
+      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="border-b border-zinc-200 pb-3 dark:border-zinc-800">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            New Day Defaults
+          </h2>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             Used whenever you start a new blank shoot day.
           </p>
         </div>
@@ -140,7 +198,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div>
           <label
             htmlFor="default-paper-select"
-            className="block text-xs font-semibold text-zinc-700"
+            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
           >
             Default Card Stock
           </label>
@@ -151,7 +209,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               const next = e.target.value as PaperPresetId;
               onChangeAppDefaults((prev) => ({ ...prev, defaultPaperPreset: next }));
             }}
-            className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none sm:max-w-sm"
+            className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none sm:max-w-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-blue-500"
           >
             {(Object.keys(PAPER_SPECS) as PaperPresetId[]).map((presetKey) => (
               <option key={presetKey} value={presetKey}>
@@ -164,7 +222,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div>
           <label
             htmlFor="default-quarry-input"
-            className="block text-xs font-semibold text-zinc-700"
+            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
           >
             Default Quarry Rows
           </label>
@@ -180,43 +238,47 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               }
             }}
             placeholder="Pheasants, Partridge, Duck, Woodcock, Various"
-            className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
           />
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             Separate species with commas. Saved automatically when you leave the field.
           </p>
         </div>
       </section>
 
       {/* App Tools */}
-      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-        <div className="border-b border-zinc-200 pb-3">
-          <h2 className="text-base font-semibold text-zinc-900">App & Data Tools</h2>
+      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="border-b border-zinc-200 pb-3 dark:border-zinc-800">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            App & Data Tools
+          </h2>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="block text-sm font-medium text-zinc-900">
+            <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
               Load Sample Shoot Day
             </span>
-            <span className="block text-xs text-zinc-500">
+            <span className="block text-xs text-zinc-500 dark:text-zinc-400">
               Replaces only the unsaved form draft (your saved days remain intact).
             </span>
           </div>
           <button
             type="button"
             onClick={onResetSampleDay}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Load Sample Day
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
           <div>
-            <span className="block text-sm font-medium text-zinc-900">Install on Device</span>
-            <span className="block text-xs text-zinc-500">
+            <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Install on Device
+            </span>
+            <span className="block text-xs text-zinc-500 dark:text-zinc-400">
               Run GameBook App offline directly from your home screen or desktop.
             </span>
           </div>

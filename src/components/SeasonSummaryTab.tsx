@@ -73,9 +73,10 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
 
   const allIncluded = seasonDays.length > 0 && includedDays.length === seasonDays.length;
   const hasReleased = report.totalReleased !== null;
-  const defaultHeaderTitle = activeSeasonLabel.trim()
-    ? `${activeSeasonLabel.trim()} — Season Summary`
-    : 'Season Summary';
+
+  // Both heading fields hold real selectable/editable text rather than non-selectable placeholders
+  const headerTitleValue = appearance.headerTitle || activeSeasonLabel;
+  const headerSubtitleValue = appearance.headerSubtitle;
 
   const handleAddReleasedEntry = (speciesName = '') => {
     const next: ReleasedQuarryEntry[] = [
@@ -122,17 +123,17 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
 
   if (seasonDays.length === 0) {
     return (
-      <section className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-14 text-center">
-        <h2 className="font-display text-xl font-semibold text-zinc-900">
+      <section className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
+        <h2 className="font-display text-xl font-semibold text-zinc-900 dark:text-zinc-100">
           No shoot days logged for {activeSeasonLabel || 'this season'}
         </h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">
+        <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
           Log a shoot day referencing this season or use the arrows above to switch to a previously saved season.
         </p>
         <button
           type="button"
           onClick={onStartLoggingFirstDay}
-          className="mt-5 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+          className="mt-5 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
         >
           Log First Shoot Day
         </button>
@@ -143,46 +144,54 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Section: Season Summary Report */}
-      <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-4">
-          <div className="min-w-0 flex-1">
+      <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-center gap-2">
               <input
                 type="text"
-                value={appearance.headerTitle}
+                value={headerTitleValue}
                 onChange={(e) =>
                   onChangeAppearance((prev) => ({
                     ...prev,
                     headerTitle: e.target.value,
                   }))
                 }
-                placeholder={defaultHeaderTitle}
-                aria-label="Season summary report heading"
-                title="Edit the heading shown on the printed summary"
-                className="-ml-2 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 font-display text-xl font-semibold text-zinc-900 placeholder:text-zinc-900 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-2xl"
+                aria-label="Report shoot name and year heading"
+                title="Edit shoot name / year heading for printout"
+                className="-ml-2 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-0.5 font-display text-xl font-semibold text-zinc-900 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-2xl dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:focus:border-blue-500 dark:focus:bg-zinc-800"
               />
-              <Pencil className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
             </div>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              {includedDays.length} of {seasonDays.length} days included · Editable title for printout
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={headerSubtitleValue}
+                onChange={(e) =>
+                  onChangeAppearance((prev) => ({
+                    ...prev,
+                    headerSubtitle: e.target.value,
+                  }))
+                }
+                aria-label="Report subheading"
+                title="Edit subheading shown on the second line of the printout"
+                className="-ml-2 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-sm font-medium text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:focus:border-blue-500 dark:focus:bg-zinc-800"
+              />
+              <Pencil className="h-3 w-3 shrink-0 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
+            </div>
+
+            <p className="pt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {includedDays.length} of {seasonDays.length} days included · Both lines above are editable and appear on the printout
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={report.daysCount === 0}
-              onClick={handleExportCsv}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Export CSV
-            </button>
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               disabled={report.daysCount === 0}
               onClick={() => onPrintSummary(report)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-zinc-300 whitespace-nowrap"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-zinc-300 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500 dark:disabled:bg-zinc-700"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
               Print Summary
@@ -190,51 +199,51 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
           </div>
         </div>
 
-        {/* KPI Strip (single elevation, hairline grid) */}
-        <div className="grid grid-cols-2 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        {/* KPI Strip */}
+        <div className="grid grid-cols-2 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950/60">
           <div className="p-4">
-            <div className="text-xs text-zinc-500">Shoot Days</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">Shoot Days</div>
+            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
               {report.daysCount}
             </div>
           </div>
           <div className="p-4">
-            <div className="text-xs text-zinc-500">Season Bag</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">Season Bag</div>
+            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
               {report.totalBag}
             </div>
           </div>
           <div className="p-4">
-            <div className="text-xs text-zinc-500">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
               Total Shots ({report.countedDaysCount}d)
             </div>
-            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
               {report.countedDaysCount > 0 ? report.totalShotsCounted : '—'}
             </div>
           </div>
           <div className="p-4">
-            <div className="text-xs text-zinc-500">Overall Average</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">Overall Average</div>
+            <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
               {report.seasonRatioLabel ?? '—'}
             </div>
           </div>
         </div>
 
         {hasReleased && (
-          <div className="grid grid-cols-2 divide-x divide-blue-200 overflow-hidden rounded-xl border border-blue-200 bg-blue-50/60">
+          <div className="grid grid-cols-2 divide-x divide-blue-200 overflow-hidden rounded-xl border border-blue-200 bg-blue-50/60 dark:divide-blue-900/60 dark:border-blue-900/60 dark:bg-blue-950/40">
             <div className="p-4">
-              <div className="text-xs text-blue-800">Total Birds Released</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-blue-950 tabular-nums">
+              <div className="text-xs text-blue-800 dark:text-blue-300">Total Birds Released</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-blue-950 tabular-nums dark:text-blue-100">
                 {report.totalReleased}
               </div>
             </div>
             <div className="p-4">
-              <div className="text-xs text-blue-800">Overall Return</div>
+              <div className="text-xs text-blue-800 dark:text-blue-300">Overall Return</div>
               <div className="mt-1 flex flex-wrap items-baseline gap-2">
-                <span className="font-mono text-2xl font-bold text-blue-950 tabular-nums">
+                <span className="font-mono text-2xl font-bold text-blue-950 tabular-nums dark:text-blue-100">
                   {formatReturnPercent(report.overallReturnPercent) ?? '—'}
                 </span>
-                <span className="font-mono text-xs text-blue-800 tabular-nums">
+                <span className="font-mono text-xs text-blue-800 tabular-nums dark:text-blue-300">
                   ({report.totalBag} / {report.totalReleased})
                 </span>
               </div>
@@ -243,30 +252,34 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
         )}
 
         {/* Daily Bag Trend + Quarry Totals side by side on wide screens */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <h3 className="text-sm font-semibold text-zinc-900">Daily Bag Trend</h3>
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Daily Bag Trend
+            </h3>
             <div className="mt-2">
               {report.days.length > 0 ? (
                 <SeasonBagChart days={report.days} />
               ) : (
-                <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-10 text-center text-xs text-zinc-500">
+                <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-10 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950/40 dark:text-zinc-400">
                   Check at least one shoot day below to display the trend chart.
                 </div>
               )}
             </div>
           </div>
 
-          <div className="lg:col-span-5">
-            <h3 className="text-sm font-semibold text-zinc-900">Quarry Totals</h3>
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Quarry Totals
+            </h3>
             {report.quarryTotals.length === 0 ? (
-              <p className="mt-2 text-xs text-zinc-500">
+              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                 No quarry quantities recorded for the selected shoot days.
               </p>
             ) : (
-              <div className="mt-2 overflow-x-auto rounded-xl border border-zinc-200">
+              <div className="mt-2 overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
+                  <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
                     <tr>
                       <th className="px-3.5 py-2.5">Quarry</th>
                       <th className="px-3.5 py-2.5 text-right">Days</th>
@@ -279,22 +292,24 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-200 bg-white">
+                  <tbody className="divide-y divide-zinc-200 bg-white dark:divide-zinc-800 dark:bg-zinc-900">
                     {report.quarryTotals.map((q) => (
                       <tr key={q.name}>
-                        <td className="px-3.5 py-2.5 font-medium text-zinc-900">{q.name}</td>
-                        <td className="px-3.5 py-2.5 text-right font-mono text-xs text-zinc-500 tabular-nums">
+                        <td className="px-3.5 py-2.5 font-medium text-zinc-900 dark:text-zinc-100">
+                          {q.name}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                           {q.daysRecorded}
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-zinc-900 tabular-nums">
+                        <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                           {q.total}
                         </td>
                         {hasReleased && (
                           <>
-                            <td className="px-3.5 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums">
+                            <td className="px-3.5 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
                               {q.released !== null ? q.released : '—'}
                             </td>
-                            <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-blue-800 tabular-nums">
+                            <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-blue-800 tabular-nums dark:text-blue-400">
                               {formatReturnPercent(q.returnPercent) ?? '—'}
                             </td>
                           </>
@@ -302,18 +317,18 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                       </tr>
                     ))}
                     {hasReleased && (
-                      <tr className="border-t border-zinc-300 bg-zinc-50 font-semibold">
-                        <td className="px-3.5 py-2.5 text-zinc-900">Total</td>
-                        <td className="px-3.5 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums">
+                      <tr className="border-t border-zinc-300 bg-zinc-50 font-semibold dark:border-zinc-700 dark:bg-zinc-950/60">
+                        <td className="px-3.5 py-2.5 text-zinc-900 dark:text-zinc-100">Total</td>
+                        <td className="px-3.5 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
                           {report.daysCount}
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-mono text-zinc-900 tabular-nums">
+                        <td className="px-3.5 py-2.5 text-right font-mono text-zinc-900 tabular-nums dark:text-zinc-100">
                           {report.totalBag}
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-mono text-zinc-700 tabular-nums">
+                        <td className="px-3.5 py-2.5 text-right font-mono text-zinc-700 tabular-nums dark:text-zinc-300">
                           {report.totalReleased}
                         </td>
-                        <td className="px-3.5 py-2.5 text-right font-mono text-blue-800 tabular-nums">
+                        <td className="px-3.5 py-2.5 text-right font-mono text-blue-800 tabular-nums dark:text-blue-400">
                           {formatReturnPercent(report.overallReturnPercent) ?? '—'}
                         </td>
                       </tr>
@@ -327,32 +342,34 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
       </section>
 
       {/* Bottom Section: All Summary Settings Underneath */}
-      <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-        <div className="border-b border-zinc-200 pb-3">
-          <h2 className="text-base font-semibold text-zinc-900">Summary Settings & Shoot Log</h2>
+      <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="border-b border-zinc-200 pb-3 dark:border-zinc-800">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Summary Settings & Shoot Log
+          </h2>
         </div>
 
         {/* Combined Shoot Day Log & Included Days */}
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-zinc-900">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 Shoot Day Log ({includedDays.length} of {seasonDays.length} included)
               </h3>
-              <p className="mt-0.5 text-xs text-zinc-500">
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                 Uncheck a day to exclude it from the season totals, chart, CSV export, and printout.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onSetAllIncluded(!allIncluded)}
-              className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap dark:text-blue-400"
             >
               {allIncluded ? 'Deselect all' : 'Select all'}
             </button>
           </div>
 
-          <div className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+          <div className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
             {seasonDays.map((record) => {
               const isIncluded = !excludedDayIds.has(record.id);
               const metrics = computeBagMetrics(
@@ -369,7 +386,9 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                 <div
                   key={record.id}
                   className={`flex items-start gap-3 p-4 transition-colors ${
-                    isIncluded ? 'bg-white' : 'bg-zinc-50/70 opacity-65'
+                    isIncluded
+                      ? 'bg-white dark:bg-zinc-900'
+                      : 'bg-zinc-50/70 opacity-65 dark:bg-zinc-950/50'
                   }`}
                 >
                   <label className="mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center">
@@ -378,31 +397,31 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                       checked={isIncluded}
                       onChange={() => onToggleDayIncluded(record.id)}
                       aria-label={`Include ${record.draft.shootDate || record.updatedAt} in season summary`}
-                      className="h-4.5 w-4.5 rounded border-zinc-300 text-blue-700 focus:ring-blue-700"
+                      className="h-4.5 w-4.5 rounded border-zinc-300 text-blue-700 focus:ring-blue-700 dark:border-zinc-600 dark:bg-zinc-800"
                     />
                   </label>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="text-sm font-semibold text-zinc-900">
+                        <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                           {record.draft.shootDate.trim() || record.updatedAt}
                         </span>
                         {record.draft.dayDetails.trim() && (
-                          <span className="ml-2 text-xs text-zinc-500">
+                          <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">
                             {record.draft.dayDetails.trim()}
                           </span>
                         )}
                       </div>
 
                       <div className="flex items-center gap-3">
-                        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-700 tabular-nums">
-                          <span className="font-semibold text-zinc-900">
+                        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-700 tabular-nums dark:text-zinc-300">
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                             Bag {metrics.totalBag}
                           </span>
                           {metrics.numericShots !== null && (
                             <>
-                              <span aria-hidden="true" className="text-zinc-300">
+                              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600">
                                 ·
                               </span>
                               <span>
@@ -411,7 +430,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                               </span>
                             </>
                           )}
-                          <span aria-hidden="true" className="text-zinc-300">
+                          <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600">
                             ·
                           </span>
                           <span>
@@ -423,7 +442,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                           type="button"
                           onClick={() => onEditDay(record.id)}
                           aria-label={`Edit shoot day ${record.draft.shootDate || record.updatedAt}`}
-                          className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                          className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                         >
                           <Pencil className="h-3 w-3" aria-hidden="true" />
                           Edit
@@ -432,10 +451,12 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                     </div>
 
                     {quarrySummary && (
-                      <div className="mt-1 text-xs text-zinc-600">{quarrySummary}</div>
+                      <div className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                        {quarrySummary}
+                      </div>
                     )}
                     {record.draft.dayNotes.trim() && (
-                      <div className="mt-1 text-xs leading-relaxed text-zinc-500">
+                      <div className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-500">
                         {record.draft.dayNotes.trim()}
                       </div>
                     )}
@@ -447,24 +468,26 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
         </div>
 
         {/* Birds Released */}
-        <div className="border-t border-zinc-200 pt-5">
-          <h3 className="text-sm font-semibold text-zinc-900">
+        <div className="border-t border-zinc-200 pt-5 dark:border-zinc-800">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             Birds Released ({activeSeasonLabel})
           </h3>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             Enter how many of each species were released to calculate return percentages above.
           </p>
 
           <div className="mt-3 space-y-2.5">
             {suggestedSpecies.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-medium text-zinc-500">Quick add:</span>
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Quick add:
+                </span>
                 {suggestedSpecies.map((species) => (
                   <button
                     key={species}
                     type="button"
                     onClick={() => handleAddReleasedEntry(species)}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100"
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                   >
                     <Plus className="h-3 w-3" aria-hidden="true" />
                     {species}
@@ -483,7 +506,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                   }
                   placeholder="Species (e.g. Pheasants)"
                   aria-label="Released quarry species"
-                  className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500"
                 />
                 <input
                   type="number"
@@ -496,13 +519,13 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
                   }
                   placeholder="Released"
                   aria-label={`Number of ${entry.name || 'species'} released`}
-                  className="min-h-[42px] w-28 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-right font-mono text-sm font-semibold text-zinc-900 tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:w-32"
+                  className="min-h-[42px] w-28 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-right font-mono text-sm font-semibold text-zinc-900 tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:w-32 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500"
                 />
                 <button
                   type="button"
                   onClick={() => handleRemoveReleasedEntry(entry.id)}
                   aria-label={`Remove ${entry.name || 'released species'}`}
-                  className="flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-red-50 hover:text-red-700"
+                  className="flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:text-zinc-500 dark:hover:bg-red-950/50 dark:hover:text-red-400"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -512,7 +535,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
             <button
               type="button"
               onClick={() => handleAddReleasedEntry('')}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-dashed border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:border-zinc-400 hover:bg-zinc-50"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-dashed border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-800"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add Released Species
@@ -521,11 +544,27 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
         </div>
 
         {/* Header Image & Watermark Settings */}
-        <div className="border-t border-zinc-200 pt-5">
+        <div className="border-t border-zinc-200 pt-5 dark:border-zinc-800">
           <SeasonSummaryImageControls
             appearance={appearance}
             onChange={onChangeAppearance}
           />
+        </div>
+
+        {/* Export CSV tucked cleanly at the bottom */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Export the included shoot days and totals for use in a spreadsheet.
+          </p>
+          <button
+            type="button"
+            disabled={report.daysCount === 0}
+            onClick={handleExportCsv}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </button>
         </div>
       </section>
     </div>

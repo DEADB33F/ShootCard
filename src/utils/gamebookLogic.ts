@@ -14,6 +14,7 @@ import type {
   SeasonSummaryReport,
   ShootDayDraft,
   ShootDayRecord,
+  ThemeMode,
   WatermarkTone,
 } from '../types/gamebook';
 
@@ -88,6 +89,7 @@ export const DEFAULT_SHOOT_DAY_DRAFT: ShootDayDraft = {
 
 export const DEFAULT_SEASON_SUMMARY_APPEARANCE: SeasonSummaryAppearance = {
   headerTitle: '',
+  headerSubtitle: 'Season Summary',
   headerImageDataUrl: null,
   headerImageTone: 'color',
   watermarkDataUrl: null,
@@ -95,6 +97,11 @@ export const DEFAULT_SEASON_SUMMARY_APPEARANCE: SeasonSummaryAppearance = {
   watermarkFade: 0,
   watermarkTone: 'color',
 };
+
+export function sanitizeThemeMode(input: unknown): ThemeMode {
+  if (input === 'light' || input === 'dark' || input === 'auto') return input;
+  return 'auto';
+}
 
 export function createBlankShootDayDraft(defaults: AppDefaults = DEFAULT_APP_DEFAULTS): ShootDayDraft {
   const quarryNames =
@@ -351,6 +358,10 @@ export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearanc
   const raw = input as Partial<SeasonSummaryAppearance>;
   return {
     headerTitle: typeof raw.headerTitle === 'string' ? raw.headerTitle : '',
+    headerSubtitle:
+      typeof raw.headerSubtitle === 'string'
+        ? raw.headerSubtitle
+        : DEFAULT_SEASON_SUMMARY_APPEARANCE.headerSubtitle,
     headerImageDataUrl:
       typeof raw.headerImageDataUrl === 'string' && raw.headerImageDataUrl.length > 0
         ? raw.headerImageDataUrl

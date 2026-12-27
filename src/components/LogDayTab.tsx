@@ -74,9 +74,9 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
   return (
     <div className="space-y-5">
       {/* Saved-Day Cycler & Save Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800">
             <button
               type="button"
               disabled={
@@ -84,11 +84,11 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
               }
               onClick={handlePrevDay}
               aria-label="Previous saved day"
-              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-md text-zinc-700 hover:bg-white disabled:opacity-35"
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-md text-zinc-700 hover:bg-white disabled:opacity-35 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
-            <span className="min-w-[116px] px-2 text-center font-mono text-xs font-semibold text-zinc-800 tabular-nums whitespace-nowrap">
+            <span className="min-w-[116px] px-2 text-center font-mono text-xs font-semibold text-zinc-800 tabular-nums whitespace-nowrap dark:text-zinc-200">
               {seasonDays.length === 0
                 ? 'No saved days'
                 : isEditingInSeason
@@ -103,7 +103,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
               }
               onClick={handleNextDay}
               aria-label="Next saved day"
-              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-md text-zinc-700 hover:bg-white disabled:opacity-35"
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-md text-zinc-700 hover:bg-white disabled:opacity-35 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -118,7 +118,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
                 setConfirmDeleteId(null);
                 if (val) onSelectDay(val);
               }}
-              className="min-h-[38px] max-w-[220px] rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:border-blue-700 focus:outline-none"
+              className="min-h-[38px] max-w-[220px] rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:border-blue-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:focus:border-blue-500"
             >
               <option value="">Jump to saved day…</option>
               {seasonDays.map((day, idx) => (
@@ -133,7 +133,9 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {saveNotice && (
-            <span className="text-xs font-semibold text-emerald-700">{saveNotice}</span>
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              {saveNotice}
+            </span>
           )}
 
           <button
@@ -142,7 +144,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
               setConfirmDeleteId(null);
               onNewBlankDay();
             }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap shrink-0 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
           >
             <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
             New Day
@@ -150,8 +152,10 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
 
           {editingDayId && (
             confirmDeleteId === editingDayId ? (
-              <div className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2 py-1">
-                <span className="text-xs font-medium text-red-900">Delete?</span>
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2 py-1 dark:border-red-900/60 dark:bg-red-950/50">
+                <span className="text-xs font-medium text-red-900 dark:text-red-200">
+                  Delete?
+                </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -165,7 +169,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteId(null)}
-                  className="min-h-[28px] rounded-md px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-white"
+                  className="min-h-[28px] rounded-md px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-white dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
@@ -175,7 +179,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
                 type="button"
                 onClick={() => setConfirmDeleteId(editingDayId)}
                 aria-label="Delete this saved shoot day"
-                className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-red-900 dark:hover:bg-red-950/60 dark:hover:text-red-300"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -186,7 +190,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
             <button
               type="button"
               onClick={onUpdateDay}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap shrink-0 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               {isDaySaved ? 'Saved' : 'Update Day'}
@@ -195,7 +199,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
             <button
               type="button"
               onClick={onSaveNewDay}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap shrink-0 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
               Save Day
@@ -206,17 +210,23 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
 
       {/* Two-column split on wider screens */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-          <div className="mb-4 flex items-baseline justify-between gap-2 border-b border-zinc-200 pb-3">
-            <h2 className="text-base font-semibold text-zinc-900">Shoot Day Details</h2>
-            <span className="truncate text-xs text-zinc-500">{activeSeasonLabel}</span>
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-4 flex items-baseline justify-between gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              Shoot Day Details
+            </h2>
+            <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+              {activeSeasonLabel}
+            </span>
           </div>
           <DayDetailsEditor draft={draft} onChange={onChangeDraft} />
         </section>
 
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-          <div className="mb-4 border-b border-zinc-200 pb-3">
-            <h2 className="text-base font-semibold text-zinc-900">Guns & Guests</h2>
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-4 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              Guns & Guests
+            </h2>
           </div>
           <GunsEditor
             draft={draft}

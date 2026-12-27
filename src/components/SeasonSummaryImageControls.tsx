@@ -54,14 +54,16 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-zinc-900">Printout Images</h3>
-        <p className="mt-0.5 text-xs text-zinc-500">
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          Printout Images
+        </h3>
+        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
           Add a header image or page watermark to the season summary printout. Uploaded images are saved to your custom library.
         </p>
       </div>
 
       {uploadError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
           {uploadError}
         </div>
       )}
@@ -83,9 +85,11 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {/* Header Image Slot (no opacity or edge fade sliders) */}
-        <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+        <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-zinc-800">Header Image</span>
+            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+              Header Image
+            </span>
             {appearance.headerImageDataUrl && (
               <button
                 type="button"
@@ -93,7 +97,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                   onChange((prev) => ({ ...prev, headerImageDataUrl: null }))
                 }
                 aria-label="Remove season summary header image"
-                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-red-900 dark:hover:bg-red-950/60 dark:hover:text-red-300"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -102,7 +106,8 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
 
           {appearance.headerImageDataUrl && (
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1">
+              {/* Keep thumbnail box white so black-ink line drawings remain visible */}
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-700">
                 <img
                   src={appearance.headerImageDataUrl}
                   alt="Season summary header thumbnail"
@@ -126,12 +131,12 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
           )}
 
           {/* Header: Sketch Library Dropdown */}
-          <div className="border-t border-zinc-200/80 pt-2.5">
+          <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
             <button
               type="button"
               onClick={() => setHeaderSketchOpen((prev) => !prev)}
               aria-expanded={headerSketchOpen}
-              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <span>Sketch library ({WATERMARK_PRESETS.length})</span>
               {headerSketchOpen ? (
@@ -153,12 +158,12 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
           </div>
 
           {/* Header: Custom Images Dropdown */}
-          <div className="border-t border-zinc-200/80 pt-2.5">
+          <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
             <button
               type="button"
               onClick={() => setHeaderCustomOpen((prev) => !prev)}
               aria-expanded={headerCustomOpen}
-              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <span>Custom images ({customImages.length})</span>
               {headerCustomOpen ? (
@@ -184,9 +189,11 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
         </div>
 
         {/* Page Watermark Slot (full controls matching shoot card watermark selector) */}
-        <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+        <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-zinc-800">Page Watermark</span>
+            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+              Page Watermark
+            </span>
             {appearance.watermarkDataUrl && (
               <button
                 type="button"
@@ -194,7 +201,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                   onChange((prev) => ({ ...prev, watermarkDataUrl: null }))
                 }
                 aria-label="Remove season summary watermark"
-                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-red-900 dark:hover:bg-red-950/60 dark:hover:text-red-300"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -203,7 +210,8 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
 
           {appearance.watermarkDataUrl && (
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1">
+              {/* Keep thumbnail box white so black-ink line drawings remain visible */}
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-700">
                 <img
                   src={appearance.watermarkDataUrl}
                   alt="Season summary watermark thumbnail"
@@ -221,11 +229,11 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                   <div className="flex items-center justify-between text-xs">
                     <label
                       htmlFor="season-watermark-opacity"
-                      className="font-medium text-zinc-700"
+                      className="font-medium text-zinc-700 dark:text-zinc-300"
                     >
                       Opacity
                     </label>
-                    <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                    <span className="font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                       {watermarkPercent}%
                     </span>
                   </div>
@@ -242,18 +250,18 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                         watermarkOpacity: Number(e.target.value) / 100,
                       }))
                     }
-                    className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                    className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700 dark:accent-blue-500"
                   />
                 </div>
                 <div>
                   <div className="flex items-center justify-between text-xs">
                     <label
                       htmlFor="season-watermark-fade"
-                      className="font-medium text-zinc-700"
+                      className="font-medium text-zinc-700 dark:text-zinc-300"
                     >
                       Edge fade
                     </label>
-                    <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                    <span className="font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                       {watermarkFade === 0 ? 'Off' : `${watermarkFade}%`}
                     </span>
                   </div>
@@ -270,7 +278,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                         watermarkFade: Number(e.target.value),
                       }))
                     }
-                    className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                    className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700 dark:accent-blue-500"
                   />
                 </div>
                 <ToneToggleGroup
@@ -285,12 +293,12 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
           )}
 
           {/* Watermark: Sketch Library Dropdown */}
-          <div className="border-t border-zinc-200/80 pt-2.5">
+          <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
             <button
               type="button"
               onClick={() => setWatermarkSketchOpen((prev) => !prev)}
               aria-expanded={watermarkSketchOpen}
-              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <span>Sketch library ({WATERMARK_PRESETS.length})</span>
               {watermarkSketchOpen ? (
@@ -312,12 +320,12 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
           </div>
 
           {/* Watermark: Custom Images Dropdown */}
-          <div className="border-t border-zinc-200/80 pt-2.5">
+          <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
             <button
               type="button"
               onClick={() => setWatermarkCustomOpen((prev) => !prev)}
               aria-expanded={watermarkCustomOpen}
-              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+              className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <span>Custom images ({customImages.length})</span>
               {watermarkCustomOpen ? (

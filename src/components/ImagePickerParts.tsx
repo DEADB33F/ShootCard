@@ -158,8 +158,8 @@ export const SketchPickerGrid: React.FC<SketchPickerGridProps> = ({ selectedSrc,
           aria-pressed={isSelected}
           className={`group flex aspect-square items-center justify-center rounded-xl border bg-white p-2 transition-colors ${
             isSelected
-              ? 'border-blue-700 ring-2 ring-blue-700/20'
-              : 'border-zinc-200 hover:border-zinc-300'
+              ? 'border-blue-700 ring-2 ring-blue-700/20 dark:border-blue-500 dark:ring-blue-500/40'
+              : 'border-zinc-200 hover:border-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-500'
           }`}
         >
           <img
@@ -204,8 +204,8 @@ export const CustomLibraryGrid: React.FC<CustomLibraryGridProps> = ({
                 aria-pressed={isSelected}
                 className={`group flex aspect-square w-full items-center justify-center rounded-xl border bg-white p-2 transition-colors ${
                   isSelected
-                    ? 'border-blue-700 ring-2 ring-blue-700/20'
-                    : 'border-zinc-200 hover:border-zinc-300'
+                    ? 'border-blue-700 ring-2 ring-blue-700/20 dark:border-blue-500 dark:ring-blue-500/40'
+                    : 'border-zinc-200 hover:border-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-500'
                 }`}
               >
                 <img
@@ -223,7 +223,7 @@ export const CustomLibraryGrid: React.FC<CustomLibraryGridProps> = ({
                 }}
                 aria-label={`Remove ${item.name} from custom images`}
                 title="Remove"
-                className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-500 shadow-xs transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-500 shadow-xs transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300 dark:hover:border-red-900 dark:hover:bg-red-950 dark:hover:text-red-300"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -236,7 +236,7 @@ export const CustomLibraryGrid: React.FC<CustomLibraryGridProps> = ({
     <button
       type="button"
       onClick={onUploadClick}
-      className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:border-zinc-400 hover:bg-zinc-50"
+      className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-zinc-500 dark:hover:bg-zinc-800"
     >
       <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
       Upload Custom
@@ -256,11 +256,11 @@ export const ToneToggleGroup: React.FC<ToneToggleGroupProps> = ({
   ariaLabel,
 }) => (
   <div className="flex items-center justify-between gap-2 pt-0.5">
-    <span className="text-xs font-medium text-zinc-700">Tone</span>
+    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Tone</span>
     <div
       role="group"
       aria-label={ariaLabel}
-      className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5"
+      className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
     >
       {TONE_OPTIONS.map((opt) => {
         const active = value === opt.value;
@@ -272,8 +272,8 @@ export const ToneToggleGroup: React.FC<ToneToggleGroupProps> = ({
             onClick={() => onChange(opt.value)}
             className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
               active
-                ? 'bg-zinc-900 text-white'
-                : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
             }`}
           >
             {opt.label}

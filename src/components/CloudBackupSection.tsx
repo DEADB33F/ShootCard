@@ -252,17 +252,19 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
   return (
     <div className="mt-3 space-y-3">
       {/* Google Drive Sync */}
-      <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 space-y-2.5">
+      <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Cloud className="h-4 w-4 text-zinc-700" aria-hidden="true" />
-            <span className="text-xs font-semibold text-zinc-900">Google Drive</span>
+            <Cloud className="h-4 w-4 text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
+            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              Google Drive
+            </span>
           </div>
           {driveUser && (
             <button
               type="button"
               onClick={() => void handleGoogleSignOut()}
-              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900"
+              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <LogOut className="h-3 w-3" aria-hidden="true" />
               Sign out
@@ -272,17 +274,17 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
 
         {!driveUser || !driveToken ? (
           <div className="space-y-2">
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Sync with Google Drive.
             </p>
             <button
               type="button"
               disabled={isSigningIn}
               onClick={() => void handleGoogleSignIn()}
-              className="inline-flex min-h-[40px] items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white px-4 py-2 text-xs font-medium text-[#1F1F1F] transition-colors hover:bg-zinc-50 disabled:opacity-60"
+              className="inline-flex min-h-[40px] items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white px-4 py-2 text-xs font-medium text-[#1F1F1F] transition-colors hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-500 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:bg-zinc-800"
             >
               {isSigningIn ? (
-                <Loader2 className="h-4 w-4 animate-spin text-zinc-600" aria-hidden="true" />
+                <Loader2 className="h-4 w-4 animate-spin text-zinc-600 dark:text-zinc-300" aria-hidden="true" />
               ) : (
                 <svg
                   className="h-4 w-4 shrink-0"
@@ -312,14 +314,18 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5">
-            <div className="text-xs text-zinc-600">
-              <span className="font-medium text-zinc-900">{driveUser.email}</span>
+            <div className="text-xs text-zinc-600 dark:text-zinc-300">
+              <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                {driveUser.email}
+              </span>
               {isCheckingDrive ? (
-                <span className="ml-2 text-zinc-500">· Checking backup…</span>
+                <span className="ml-2 text-zinc-500 dark:text-zinc-400">· Checking backup…</span>
               ) : formattedModified ? (
-                <span className="ml-2 text-zinc-500">· Last saved {formattedModified}</span>
+                <span className="ml-2 text-zinc-500 dark:text-zinc-400">
+                  · Last saved {formattedModified}
+                </span>
               ) : (
-                <span className="ml-2 text-zinc-500">· No Drive backup yet</span>
+                <span className="ml-2 text-zinc-500 dark:text-zinc-400">· No Drive backup yet</span>
               )}
             </div>
 
@@ -328,7 +334,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
                 type="button"
                 disabled={isSyncing !== null}
                 onClick={() => void handleClickSaveToDrive()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
               >
                 {isSyncing === 'save' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -341,7 +347,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
                 type="button"
                 disabled={isSyncing !== null || (!driveMeta && !isCheckingDrive)}
                 onClick={() => void handleLoadFromDrive()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
               >
                 {isSyncing === 'load' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -357,7 +363,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         {confirmOverwrite && (
           <div
             role="status"
-            className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950"
+            className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
           >
             <p>
               Overwrite <span className="font-mono font-semibold">{DRIVE_BACKUP_FILENAME}</span> in
@@ -376,7 +382,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmOverwrite(null)}
-                className="min-h-[34px] rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100"
+                className="min-h-[34px] rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100 dark:border-amber-700 dark:bg-zinc-900 dark:text-amber-200 dark:hover:bg-amber-950"
               >
                 Cancel
               </button>
@@ -385,23 +391,25 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         )}
 
         {cloudError && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
             {cloudError}
           </div>
         )}
       </div>
 
       {/* iCloud Shortcut (uses native device share / file picker) */}
-      <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 space-y-2">
-        <span className="block text-xs font-semibold text-zinc-900">iCloud</span>
-        <p className="text-xs text-zinc-500">
+      <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+        <span className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+          iCloud
+        </span>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Manual Backup / Restore to iCloud
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void handleSaveToICloud()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
           >
             <Share className="h-3.5 w-3.5" aria-hidden="true" />
             Save to iCloud
@@ -409,7 +417,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
           <button
             type="button"
             onClick={onImportLocalFile}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
           >
             <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
             Open from iCloud
@@ -422,7 +430,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         <button
           type="button"
           onClick={onExportLocalFile}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
           Export Backup
@@ -430,7 +438,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         <button
           type="button"
           onClick={onImportLocalFile}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
         >
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           Import Backup

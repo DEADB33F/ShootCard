@@ -122,14 +122,16 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-zinc-900">Panel Watermarks</h3>
-        <p className="mt-0.5 text-xs text-zinc-500">
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          Panel Watermarks
+        </h3>
+        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
           Pick from the example library or upload custom images.
         </p>
       </div>
 
       {uploadError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
           {uploadError}
         </div>
       )}
@@ -150,9 +152,11 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
       />
 
       {/* Left Watermark Slot */}
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+      <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-zinc-800">Left Watermark</span>
+          <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+            Left Watermark
+          </span>
           {draft.leftWatermarkDataUrl && (
             <button
               type="button"
@@ -160,7 +164,7 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                 onChange((prev) => ({ ...prev, leftWatermarkDataUrl: null }))
               }
               aria-label="Remove left watermark"
-              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-red-900 dark:hover:bg-red-950/60 dark:hover:text-red-300"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -169,7 +173,8 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
 
         {draft.leftWatermarkDataUrl && (
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1">
+            {/* Keep thumbnail box white so black-ink line drawings remain visible */}
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-700">
               <img
                 src={draft.leftWatermarkDataUrl}
                 alt="Left watermark thumbnail"
@@ -185,10 +190,13 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
             <div className="flex-1 space-y-2.5">
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="left-watermark-opacity" className="font-medium text-zinc-700">
+                  <label
+                    htmlFor="left-watermark-opacity"
+                    className="font-medium text-zinc-700 dark:text-zinc-300"
+                  >
                     Opacity
                   </label>
-                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                     {leftPercent}%
                   </span>
                 </div>
@@ -205,15 +213,18 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                       leftWatermarkOpacity: Number(e.target.value) / 100,
                     }))
                   }
-                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700 dark:accent-blue-500"
                 />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="left-watermark-fade" className="font-medium text-zinc-700">
+                  <label
+                    htmlFor="left-watermark-fade"
+                    className="font-medium text-zinc-700 dark:text-zinc-300"
+                  >
                     Edge fade
                   </label>
-                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                     {leftFade === 0 ? 'Off' : `${leftFade}%`}
                   </span>
                 </div>
@@ -230,7 +241,7 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                       leftWatermarkFade: Number(e.target.value),
                     }))
                   }
-                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700 dark:accent-blue-500"
                 />
               </div>
               <ToneToggleGroup
@@ -245,12 +256,12 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
         )}
 
         {/* Left: Sketch Library Dropdown */}
-        <div className="border-t border-zinc-200/80 pt-2.5">
+        <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
           <button
             type="button"
             onClick={() => toggleSection('leftSketchOpen')}
             aria-expanded={uiState.leftSketchOpen}
-            className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+            className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           >
             <span>Sketch library ({WATERMARK_PRESETS.length})</span>
             {uiState.leftSketchOpen ? (
@@ -272,12 +283,12 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
         </div>
 
         {/* Left: Custom Images Dropdown */}
-        <div className="border-t border-zinc-200/80 pt-2.5">
+        <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
           <button
             type="button"
             onClick={() => toggleSection('leftCustomOpen')}
             aria-expanded={uiState.leftCustomOpen}
-            className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+            className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           >
             <span>Custom images ({customImages.length})</span>
             {uiState.leftCustomOpen ? (
@@ -303,9 +314,9 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
       </div>
 
       {/* Mirror Option */}
-      <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5">
+      <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-700 dark:bg-zinc-900">
         <div>
-          <span className="block text-xs font-semibold text-zinc-900">
+          <span className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
             Use first image on both pages
           </span>
         </div>
@@ -315,14 +326,14 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
           onChange={(e) =>
             onChange((prev) => ({ ...prev, useSameWatermarkOnBoth: e.target.checked }))
           }
-          className="h-5 w-5 rounded border-zinc-300 text-blue-700 focus:ring-blue-700"
+          className="h-5 w-5 rounded border-zinc-300 text-blue-700 focus:ring-blue-700 dark:border-zinc-600 dark:bg-zinc-950"
         />
       </label>
 
       {/* Right Watermark Slot */}
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+      <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-zinc-800">
+          <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
             Right Watermark
           </span>
           {!draft.useSameWatermarkOnBoth ? (
@@ -333,13 +344,13 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                   onChange((prev) => ({ ...prev, rightWatermarkDataUrl: null }))
                 }
                 aria-label="Remove right watermark"
-                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-red-900 dark:hover:bg-red-950/60 dark:hover:text-red-300"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             )
           ) : (
-            <span className="text-xs text-zinc-500">Using left image</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">Using left image</span>
           )}
         </div>
 
@@ -347,7 +358,8 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
           ? draft.leftWatermarkDataUrl
           : draft.rightWatermarkDataUrl) && (
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1">
+            {/* Keep thumbnail box white so black-ink line drawings remain visible */}
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-700">
               <img
                 src={
                   (draft.useSameWatermarkOnBoth
@@ -367,10 +379,13 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
             <div className="flex-1 space-y-2.5">
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="right-watermark-opacity" className="font-medium text-zinc-700">
+                  <label
+                    htmlFor="right-watermark-opacity"
+                    className="font-medium text-zinc-700 dark:text-zinc-300"
+                  >
                     Opacity
                   </label>
-                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                     {rightPercent}%
                   </span>
                 </div>
@@ -387,15 +402,18 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                       rightWatermarkOpacity: Number(e.target.value) / 100,
                     }))
                   }
-                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700 dark:accent-blue-500"
                 />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="right-watermark-fade" className="font-medium text-zinc-700">
+                  <label
+                    htmlFor="right-watermark-fade"
+                    className="font-medium text-zinc-700 dark:text-zinc-300"
+                  >
                     Edge fade
                   </label>
-                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                  <span className="font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
                     {rightFade === 0 ? 'Off' : `${rightFade}%`}
                   </span>
                 </div>
@@ -412,7 +430,7 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                       rightWatermarkFade: Number(e.target.value),
                     }))
                   }
-                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
+                  className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700 dark:accent-blue-500"
                 />
               </div>
               <ToneToggleGroup
@@ -429,12 +447,12 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
         {!draft.useSameWatermarkOnBoth && (
           <>
             {/* Right: Sketch Library Dropdown */}
-            <div className="border-t border-zinc-200/80 pt-2.5">
+            <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
               <button
                 type="button"
                 onClick={() => toggleSection('rightSketchOpen')}
                 aria-expanded={uiState.rightSketchOpen}
-                className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+                className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
               >
                 <span>Sketch library ({WATERMARK_PRESETS.length})</span>
                 {uiState.rightSketchOpen ? (
@@ -456,12 +474,12 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
             </div>
 
             {/* Right: Custom Images Dropdown */}
-            <div className="border-t border-zinc-200/80 pt-2.5">
+            <div className="border-t border-zinc-200/80 pt-2.5 dark:border-zinc-700/80">
               <button
                 type="button"
                 onClick={() => toggleSection('rightCustomOpen')}
                 aria-expanded={uiState.rightCustomOpen}
-                className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900"
+                className="flex min-h-[32px] w-full items-center justify-between text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
               >
                 <span>Custom images ({customImages.length})</span>
                 {uiState.rightCustomOpen ? (

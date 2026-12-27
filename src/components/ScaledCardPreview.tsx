@@ -46,7 +46,7 @@ export const ScaledCardPreview: React.FC<ScaledCardPreviewProps> = ({
   return (
     <div ref={containerRef} className="w-full">
       <div
-        className="relative mx-auto overflow-hidden rounded-lg border border-zinc-300 bg-white shadow-sm"
+        className="relative mx-auto overflow-hidden rounded-lg border border-zinc-300 bg-white shadow-sm dark:border-zinc-700"
         style={{
           width: `${naturalWidthPx * scale}px`,
           height: `${scaledHeightPx}px`,

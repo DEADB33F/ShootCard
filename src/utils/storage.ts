@@ -15,6 +15,7 @@ export const STORAGE_KEYS = {
   RELEASED_BIRDS: 'gamebook_released_birds_v1',
   SEASON_APPEARANCE: 'gamebook_season_appearance_v1',
   APP_DEFAULTS: 'gamebook_app_defaults_v1',
+  THEME_MODE: 'gamebook_theme_mode_v1',
 } as const;
 
 export const LEGACY_STORAGE_KEYS: Record<string, string> = {

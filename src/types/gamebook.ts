@@ -19,6 +19,8 @@ export type WatermarkTone = 'color' | 'bw' | 'sepia';
 
 export type WorkspaceTab = 'log' | 'cards' | 'summary' | 'settings';
 
+export type ThemeMode = 'light' | 'auto' | 'dark';
+
 export interface QuarryEntry {
   id: string;
   name: string;
@@ -115,6 +117,7 @@ export interface SeasonSummaryReport {
 
 export interface SeasonSummaryAppearance {
   headerTitle: string;
+  headerSubtitle: string;
   headerImageDataUrl: string | null;
   headerImageTone: WatermarkTone;
   watermarkDataUrl: string | null;

@@ -28,6 +28,7 @@ import type {
   SeasonSummaryReport,
   ShootDayDraft,
   ShootDayRecord,
+  ThemeMode,
   WorkspaceTab,
 } from './types/gamebook';
 import {
@@ -51,6 +52,7 @@ import {
   sanitizeSeasonAppearance,
   sanitizeShootDayDraft,
   sanitizeShootDayRecords,
+  sanitizeThemeMode,
   sortShootDaysChronologically,
 } from './utils/gamebookLogic';
 import {
@@ -111,6 +113,14 @@ function loadInitialEditingDayId(): string | null {
   }
 }
 
+function loadInitialThemeMode(): ThemeMode {
+  try {
+    return sanitizeThemeMode(localStorage.getItem(STORAGE_KEYS.THEME_MODE));
+  } catch {
+    return 'auto';
+  }
+}
+
 export default function App() {
   const [shootDays, setShootDays] = useState<ShootDayRecord[]>(loadInitialShootDays);
   const [draft, setDraft] = useState<ShootDayDraft>(loadInitialDraft);
@@ -140,13 +150,33 @@ export default function App() {
     DEFAULT_SEASON_SUMMARY_APPEARANCE
   );
 
-  // App defaults & backup state
+  // App defaults, theme & backup state
+  const [themeMode, setThemeMode] = useState<ThemeMode>(loadInitialThemeMode);
   const [appDefaults, setAppDefaults] = useState<AppDefaults>(DEFAULT_APP_DEFAULTS);
   const [duplicateMatches, setDuplicateMatches] = useState<ShootDayRecord[]>([]);
   const [pendingBackup, setPendingBackup] = useState<GameBookBackupPayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
 
   const storageReadyRef = React.useRef<boolean>(false);
+
+  // Apply light/auto/dark theme to documentElement and subscribe to system changes in 'auto' mode
+  useEffect(() => {
+    const root = document.documentElement;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const shouldBeDark = themeMode === 'dark' || (themeMode === 'auto' && media.matches);
+      root.classList.toggle('dark', shouldBeDark);
+    };
+    apply();
+    try {
+      localStorage.setItem(STORAGE_KEYS.THEME_MODE, themeMode);
+    } catch {
+      // Ignore storage write errors
+    }
+    if (themeMode !== 'auto') return;
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [themeMode]);
 
   // Keep the visible season text input synced when activeSeasonLabel changes externally
   useEffect(() => {
@@ -165,6 +195,7 @@ export default function App() {
         migratedReleased,
         migratedSummaryAppearance,
         migratedDefaults,
+        migratedThemeMode,
       ] = await Promise.all([
         loadWithMigration<unknown>(STORAGE_KEYS.DRAFT),
         loadWithMigration<unknown>(STORAGE_KEYS.SHOOT_DAYS),
@@ -173,6 +204,7 @@ export default function App() {
         loadWithMigration<unknown>(STORAGE_KEYS.RELEASED_BIRDS),
         loadWithMigration<unknown>(STORAGE_KEYS.SEASON_APPEARANCE),
         loadWithMigration<unknown>(STORAGE_KEYS.APP_DEFAULTS),
+        loadWithMigration<string>(STORAGE_KEYS.THEME_MODE, (raw) => sanitizeThemeMode(raw)),
       ]);
       if (!active) return;
 
@@ -205,6 +237,9 @@ export default function App() {
       }
       if (migratedDefaults !== undefined) {
         setAppDefaults(sanitizeAppDefaults(migratedDefaults));
+      }
+      if (migratedThemeMode !== undefined) {
+        setThemeMode(sanitizeThemeMode(migratedThemeMode));
       }
 
       storageReadyRef.current = true;
@@ -253,6 +288,11 @@ export default function App() {
     if (!storageReadyRef.current) return;
     void idbSet(STORAGE_KEYS.APP_DEFAULTS, appDefaults);
   }, [appDefaults]);
+
+  useEffect(() => {
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.THEME_MODE, themeMode);
+  }, [themeMode]);
 
   useEffect(() => {
     const handleAfterPrint = () => setSeasonPrintReport(null);
@@ -375,6 +415,9 @@ export default function App() {
     if (matchingCount > 0 || prevLabel in releasedBySeason) {
       setShootDays((prev) => renameSeasonInRecords(prev, prevLabel, nextLabel));
       setReleasedBySeason((prev) => renameSeasonInReleasedMap(prev, prevLabel, nextLabel));
+      setSummaryAppearance((prev) =>
+        prev.headerTitle === prevLabel ? { ...prev, headerTitle: nextLabel } : prev
+      );
       setActiveSeasonLabel(nextLabel);
       setSaveNotice(
         matchingCount > 0
@@ -384,6 +427,9 @@ export default function App() {
       return;
     }
 
+    setSummaryAppearance((prev) =>
+      prev.headerTitle === prevLabel ? { ...prev, headerTitle: nextLabel } : prev
+    );
     setActiveSeasonLabel(nextLabel);
   };
 
@@ -398,6 +444,7 @@ export default function App() {
     const target = availableSeasons[nextIdx];
     if (!target || target === activeSeasonLabel) return;
     setActiveSeasonLabel(target);
+    setSummaryAppearance((prev) => (prev.headerTitle ? { ...prev, headerTitle: '' } : prev));
     const daysInTarget = sortShootDaysChronologically(
       shootDays.filter((day) => getRecordSeasonLabel(day) === target)
     );
@@ -417,6 +464,7 @@ export default function App() {
       suffix += 1;
     }
     setActiveSeasonLabel(candidate);
+    setSummaryAppearance((prev) => (prev.headerTitle ? { ...prev, headerTitle: '' } : prev));
     setDraft(createBlankShootDayDraft(appDefaults));
     setEditingDayId(null);
     setPreviewIndex(0);
@@ -428,9 +476,13 @@ export default function App() {
   const handleSelectSavedDay = (id: string) => {
     const found = shootDays.find((day) => day.id === id);
     if (!found) return;
+    const nextSeason = getRecordSeasonLabel(found);
     setDraft(sanitizeShootDayDraft(found.draft));
     setEditingDayId(found.id);
-    setActiveSeasonLabel(getRecordSeasonLabel(found));
+    if (nextSeason !== activeSeasonLabel) {
+      setSummaryAppearance((prev) => (prev.headerTitle ? { ...prev, headerTitle: '' } : prev));
+    }
+    setActiveSeasonLabel(nextSeason);
     setPreviewIndex(0);
   };
 
@@ -683,21 +735,21 @@ export default function App() {
 
   return (
     <>
-      <div className="no-print min-h-screen bg-zinc-100 pb-20 text-zinc-900 lg:pb-12">
+      <div className="no-print min-h-screen bg-zinc-100 pb-20 text-zinc-900 transition-colors lg:pb-12 dark:bg-zinc-950 dark:text-zinc-100">
         {/* Top Bar: 3-zone contract */}
-        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95">
           <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:h-16">
             {/* Zone 1: Brand Title */}
             <button
               type="button"
               onClick={() => setActiveTab('log')}
-              className="inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-zinc-900 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-zinc-100"
             >
               <img
                 src="./favicon-pheasant.png"
                 alt=""
                 referrerPolicy="no-referrer"
-                className="h-7 w-7 object-contain"
+                className="h-7 w-7 object-contain dark:invert"
               />
               <span>GameBook App</span>
             </button>
@@ -705,7 +757,7 @@ export default function App() {
             {/* Zone 2: Single-line navigation links */}
             <nav
               aria-label="Main sections"
-              className="hidden items-center gap-6 text-sm font-medium text-zinc-600 lg:flex"
+              className="hidden items-center gap-6 text-sm font-medium text-zinc-600 lg:flex dark:text-zinc-400"
             >
               {navItems.map((item) => {
                 const active = activeTab === item.id;
@@ -714,8 +766,10 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900 ${
-                      active ? 'font-semibold text-zinc-900 underline underline-offset-8' : ''
+                    className={`whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900 dark:hover:text-zinc-100 ${
+                      active
+                        ? 'font-semibold text-zinc-900 underline underline-offset-8 dark:text-zinc-100'
+                        : ''
                     }`}
                   >
                     {item.label}
@@ -730,7 +784,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={editingDayId ? handleUpdateSavedDay : handleSaveNewDay}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm dark:bg-blue-600 dark:hover:bg-blue-500"
                 >
                   {editingDayId ? (
                     <>
@@ -751,7 +805,7 @@ export default function App() {
                   type="button"
                   disabled={cards.length > 0 && !printResolution.valid}
                   onClick={handlePrintCards}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-zinc-300 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-zinc-300 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm dark:bg-blue-600 dark:hover:bg-blue-500 dark:disabled:bg-zinc-700 dark:disabled:text-zinc-400"
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
                   Print Cards
@@ -763,7 +817,7 @@ export default function App() {
                   type="button"
                   disabled={includedSummaryCount === 0}
                   onClick={handlePrintCurrentSummaryFromHeader}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-zinc-300 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-zinc-300 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm dark:bg-blue-600 dark:hover:bg-blue-500 dark:disabled:bg-zinc-700 dark:disabled:text-zinc-400"
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
                   Print Summary
@@ -774,7 +828,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleExportBackup}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm dark:bg-blue-600 dark:hover:bg-blue-500"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   Export Backup
@@ -784,7 +838,7 @@ export default function App() {
           </div>
 
           {/* Single Editable Shoot / Season Selector Bar */}
-          <div className="border-t border-zinc-200/80 bg-zinc-50/90">
+          <div className="border-t border-zinc-200/80 bg-zinc-50/90 dark:border-zinc-800 dark:bg-zinc-900/70">
             <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
               <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-xl">
                 <button
@@ -796,7 +850,7 @@ export default function App() {
                   onClick={() => handleCycleSeason('prev')}
                   aria-label="Previous season or shoot"
                   title="Previous season"
-                  className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35"
+                  className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -818,7 +872,7 @@ export default function App() {
                   placeholder="Estate Name - 2026/27"
                   aria-label="Active shoot and season name"
                   title="Edit to rename this shoot/season across all saved days"
-                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-center font-display text-sm font-semibold text-zinc-900 placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base"
+                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-center font-display text-sm font-semibold text-zinc-900 placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
                 />
 
                 <button
@@ -827,7 +881,7 @@ export default function App() {
                   onClick={() => handleCycleSeason('next')}
                   aria-label="Next season or shoot"
                   title="Next season"
-                  className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35"
+                  className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -839,7 +893,7 @@ export default function App() {
                 </datalist>
               </div>
 
-              <div className="flex items-center gap-3 text-xs text-zinc-500">
+              <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="tabular-nums whitespace-nowrap">
                   {seasonDays.length === 0
                     ? 'No days yet'
@@ -848,7 +902,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleStartNewSeason}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 whitespace-nowrap"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   New Season
@@ -863,7 +917,7 @@ export default function App() {
           {saveNotice && activeTab !== 'log' && (
             <div
               role="status"
-              className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800"
+              className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
             >
               {saveNotice}
             </div>
@@ -937,6 +991,8 @@ export default function App() {
 
           {activeTab === 'settings' && (
             <SettingsTab
+              themeMode={themeMode}
+              onChangeThemeMode={setThemeMode}
               savedDaysCount={shootDays.length}
               appDefaults={appDefaults}
               onChangeAppDefaults={setAppDefaults}
@@ -962,7 +1018,7 @@ export default function App() {
         {/* Mobile Bottom Tab Bar */}
         <nav
           aria-label="Mobile sections"
-          className="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden"
+          className="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden dark:border-zinc-800 dark:bg-zinc-900/95"
         >
           <div className="grid grid-cols-4">
             {navItems.map((item) => {
@@ -973,7 +1029,9 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   className={`flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                    active ? 'font-semibold text-blue-700' : 'text-zinc-500'
+                    active
+                      ? 'font-semibold text-blue-700 dark:text-blue-400'
+                      : 'text-zinc-500 dark:text-zinc-400'
                   }`}
                 >
                   {item.icon}

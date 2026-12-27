@@ -5,6 +5,7 @@ import { parseShootDate } from '../utils/gamebookLogic';
 interface SeasonBagChartProps {
   days: SeasonDayRow[];
   isPrint?: boolean;
+  compact?: boolean;
 }
 
 interface ChartPoint {
@@ -42,7 +43,11 @@ function buildNiceTicks(maxValue: number): number[] {
   return ticks;
 }
 
-export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = false }) => {
+export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({
+  days,
+  isPrint = false,
+  compact = false,
+}) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const sortedDays = useMemo(() => {
@@ -62,12 +67,12 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
     return indexed.map((item) => item.day);
   }, [days]);
 
-  const width = isPrint ? 660 : 620;
-  const height = isPrint ? 185 : 210;
-  const padLeft = 40;
-  const padRight = 18;
-  const padTop = isPrint ? 22 : 18;
-  const padBottom = 34;
+  const width = compact ? 340 : isPrint ? 660 : 620;
+  const height = compact ? 185 : isPrint ? 185 : 210;
+  const padLeft = compact ? 32 : 40;
+  const padRight = compact ? 12 : 18;
+  const padTop = compact ? 20 : isPrint ? 22 : 18;
+  const padBottom = compact ? 30 : 34;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -103,13 +108,13 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
       ? `${linePath} L ${points[points.length - 1].x} ${(padTop + plotH).toFixed(1)} L ${points[0].x} ${(padTop + plotH).toFixed(1)} Z`
       : '';
 
-  const maxLabels = isPrint ? 10 : 8;
+  const maxLabels = compact ? 5 : isPrint ? 10 : 8;
   const labelStride = Math.max(1, Math.ceil(points.length / maxLabels));
-  const showValueLabels = isPrint && points.length <= 16;
+  const showValueLabels = isPrint && points.length <= (compact ? 10 : 16);
 
   const activePoint = !isPrint && hoveredIdx !== null ? points[hoveredIdx] : null;
   const strokeColor = '#1D4ED8';
-  const fillColor = isPrint ? 'rgba(29, 78, 216, 0.08)' : 'rgba(29, 78, 216, 0.1)';
+  const fillColor = isPrint ? 'rgba(29, 78, 216, 0.08)' : 'rgba(59, 130, 246, 0.14)';
 
   return (
     <div
@@ -118,7 +123,7 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
           ? {
               border: '1px solid #D4D4D8',
               borderRadius: '6px',
-              padding: '10px 10px 6px',
+              padding: compact ? '8px 8px 4px' : '10px 10px 6px',
               breakInside: 'avoid',
               pageBreakInside: 'avoid',
             }
@@ -127,20 +132,23 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
       className={
         isPrint
           ? undefined
-          : 'rounded-xl border border-zinc-200 bg-white p-3.5'
+          : 'rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900'
       }
     >
       {!isPrint && (
         <div className="mb-2 flex min-h-[20px] flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-zinc-600">Total bag per shoot day</span>
+          <span className="font-medium text-zinc-600 dark:text-zinc-400">
+            Total bag per shoot day
+          </span>
           {activePoint ? (
-            <span className="font-mono text-[11px] font-semibold text-blue-800 tabular-nums">
+            <span className="font-mono text-[11px] font-semibold text-blue-800 tabular-nums dark:text-blue-400">
               {activePoint.shortLabel}
-              {activePoint.day.dayDetails ? ` · ${activePoint.day.dayDetails}` : ''}: {activePoint.day.totalBag}
+              {activePoint.day.dayDetails ? ` · ${activePoint.day.dayDetails}` : ''}:{' '}
+              {activePoint.day.totalBag}
               {activePoint.day.ratioLabel ? ` (${activePoint.day.ratioLabel})` : ''}
             </span>
           ) : (
-            <span className="text-[11px] text-zinc-400">
+            <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
               {sortedDays.length === 1
                 ? 'Log more shoot days to see trends'
                 : 'Hover or tap a point for details'}
@@ -165,16 +173,24 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
                 y1={ty}
                 x2={width - padRight}
                 y2={ty}
-                stroke={tick === 0 ? '#A1A1AA' : '#E4E4E7'}
+                className={
+                  isPrint
+                    ? undefined
+                    : tick === 0
+                      ? 'stroke-zinc-400 dark:stroke-zinc-600'
+                      : 'stroke-zinc-200 dark:stroke-zinc-800'
+                }
+                stroke={isPrint ? (tick === 0 ? '#A1A1AA' : '#E4E4E7') : undefined}
                 strokeWidth={tick === 0 ? 1 : 0.75}
                 strokeDasharray={tick === 0 ? undefined : '3 3'}
               />
               <text
-                x={padLeft - 6}
+                x={padLeft - 5}
                 y={ty + 3.5}
                 textAnchor="end"
-                fontSize="10"
-                fill="#71717A"
+                fontSize={compact ? '9' : '10'}
+                className={isPrint ? undefined : 'fill-zinc-500 dark:fill-zinc-400'}
+                fill={isPrint ? '#71717A' : undefined}
                 fontFamily="var(--font-mono)"
               >
                 {tick}
@@ -189,7 +205,8 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
           <path
             d={linePath}
             fill="none"
-            stroke={strokeColor}
+            className={isPrint ? undefined : 'stroke-blue-700 dark:stroke-blue-500'}
+            stroke={isPrint ? strokeColor : undefined}
             strokeWidth={isPrint ? 2 : 2.25}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -210,28 +227,42 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
               key={pt.day.id}
               onMouseEnter={isPrint ? undefined : () => setHoveredIdx(idx)}
               onMouseLeave={isPrint ? undefined : () => setHoveredIdx(null)}
-              onClick={isPrint ? undefined : () => setHoveredIdx((prev) => (prev === idx ? null : idx))}
+              onClick={
+                isPrint ? undefined : () => setHoveredIdx((prev) => (prev === idx ? null : idx))
+              }
               style={isPrint ? undefined : { cursor: 'pointer' }}
             >
-              {!isPrint && (
-                <circle cx={pt.x} cy={pt.y} r={14} fill="transparent" />
-              )}
+              {!isPrint && <circle cx={pt.x} cy={pt.y} r={14} fill="transparent" />}
               <circle
                 cx={pt.x}
                 cy={pt.y}
-                r={isHovered ? 5.2 : isPrint ? 3.2 : 3.7}
-                fill={isHovered ? strokeColor : '#FFFFFF'}
-                stroke={strokeColor}
+                r={isHovered ? 5.2 : compact ? 2.8 : isPrint ? 3.2 : 3.7}
+                className={
+                  isPrint
+                    ? undefined
+                    : isHovered
+                      ? 'fill-blue-700 stroke-blue-700 dark:fill-blue-500 dark:stroke-blue-400'
+                      : 'fill-white stroke-blue-700 dark:fill-zinc-900 dark:stroke-blue-500'
+                }
+                fill={isPrint ? '#FFFFFF' : undefined}
+                stroke={isPrint ? strokeColor : undefined}
                 strokeWidth={isHovered ? 2.5 : 2}
               />
               {(showValueLabels || isHovered) && (
                 <text
                   x={pt.x}
-                  y={Math.max(11, pt.y - 8)}
+                  y={Math.max(11, pt.y - 7)}
                   textAnchor="middle"
-                  fontSize="9.5"
+                  fontSize={compact ? '8.5' : '9.5'}
                   fontWeight={isHovered ? 700 : 600}
-                  fill={isHovered ? '#1E3A8A' : '#18181B'}
+                  className={
+                    isPrint
+                      ? undefined
+                      : isHovered
+                        ? 'fill-blue-900 dark:fill-blue-300'
+                        : 'fill-zinc-900 dark:fill-zinc-100'
+                  }
+                  fill={isPrint ? '#18181B' : undefined}
                   fontFamily="var(--font-mono)"
                 >
                   {pt.day.totalBag}
@@ -240,7 +271,7 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
               {showAxisLabel && !hideForEndCollision && (
                 <text
                   x={pt.x}
-                  y={height - 10}
+                  y={height - 9}
                   textAnchor={
                     points.length === 1
                       ? 'middle'
@@ -250,8 +281,9 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
                           ? 'end'
                           : 'middle'
                   }
-                  fontSize="9.5"
-                  fill="#52525B"
+                  fontSize={compact ? '8.5' : '9.5'}
+                  className={isPrint ? undefined : 'fill-zinc-600 dark:fill-zinc-400'}
+                  fill={isPrint ? '#52525B' : undefined}
                   fontFamily="var(--font-sans)"
                 >
                   {pt.shortLabel}
