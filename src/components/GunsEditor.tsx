@@ -167,7 +167,7 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
               setIsSuggestionsOpen(true);
               setHighlightedIdx(-1);
             }}
-            placeholder="Type a gun's name..."
+            placeholder="Name..."
             aria-label="Add a gun name"
             className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
           />
@@ -227,14 +227,14 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
             className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-3 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
           />
           <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Paste one name per line or separated by commas. Duplicate names are ignored automatically.
+            Paste one name per line or separated by commas. Duplicates are ignored.
           </p>
         </div>
       ) : (
         <div className="max-h-[420px] divide-y divide-zinc-200 overflow-y-auto rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950/60">
           {parsedGuns.length === 0 ? (
             <div className="px-4 py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              No guns added yet. Start typing above or switch to Paste List.
+              No guns added yet.
             </div>
           ) : (
             parsedGuns.map((name, idx) => (

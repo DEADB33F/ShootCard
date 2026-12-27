@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Download, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Download, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import type {
   ReleasedQuarryEntry,
   SeasonSummaryAppearance,
@@ -11,6 +11,7 @@ import {
   buildSeasonSummaryCsv,
   computeBagMetrics,
   formatReturnPercent,
+  getWatermarkFilter,
   parseGunsList,
   slugifySeasonLabel,
 } from '../utils/gamebookLogic';
@@ -46,6 +47,19 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
   onStartLoggingFirstDay,
   onPrintSummary,
 }) => {
+  const headerImageSectionRef = useRef<HTMLDivElement | null>(null);
+  const [headerOpenSignal, setHeaderOpenSignal] = useState(0);
+
+  const handleJumpToHeaderImageUpload = () => {
+    setHeaderOpenSignal((n) => n + 1);
+    window.requestAnimationFrame(() => {
+      headerImageSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    });
+  };
+
   const includedDays = useMemo(
     () => seasonDays.filter((day) => !excludedDayIds.has(day.id)),
     [seasonDays, excludedDayIds]
@@ -145,57 +159,86 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
     <div className="space-y-6">
       {/* Top Section: Season Summary Report */}
       <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-zinc-800">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={headerTitleValue}
-                onChange={(e) =>
-                  onChangeAppearance((prev) => ({
-                    ...prev,
-                    headerTitle: e.target.value,
-                  }))
-                }
-                aria-label="Report shoot name and year heading"
-                title="Edit shoot name / year heading for printout"
-                className="-ml-2 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-xl font-semibold text-zinc-900 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-2xl dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:focus:border-blue-500 dark:focus:bg-zinc-800"
-              />
-              <Pencil className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
-            </div>
+        <div className="space-y-4 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+          {/* Header image preview or ghost placeholder */}
+          <div className="flex justify-center">
+            {appearance.headerImageDataUrl ? (
+              <div className="relative inline-flex max-w-full items-center justify-center rounded-xl border border-zinc-200 bg-white px-6 py-3 dark:border-zinc-700">
+                <button
+                  type="button"
+                  onClick={handleJumpToHeaderImageUpload}
+                  aria-label="Change header image"
+                  title="Click to jump to header image settings"
+                  className="flex cursor-pointer items-center justify-center rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                >
+                  <img
+                    src={appearance.headerImageDataUrl}
+                    alt="Season summary header"
+                    referrerPolicy="no-referrer"
+                    className="max-h-24 w-auto max-w-[260px] object-contain sm:max-h-28 sm:max-w-[320px]"
+                    style={{
+                      filter: getWatermarkFilter(appearance.headerImageTone),
+                    }}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeAppearance((prev) => ({ ...prev, headerImageDataUrl: null }))
+                  }
+                  aria-label="Remove header image"
+                  title="Remove header image (stays in your saved images library)"
+                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white/95 text-zinc-500 shadow-xs transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleJumpToHeaderImageUpload}
+                aria-label="Add header image"
+                title="Click to jump to header image upload"
+                className="flex h-20 w-full max-w-xs flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-zinc-300 bg-zinc-50/70 text-zinc-400 transition-colors hover:border-zinc-400 hover:bg-zinc-100/80 hover:text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-500 dark:hover:border-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+              >
+                <ImagePlus className="h-5 w-5" aria-hidden="true" />
+                <span className="text-xs font-medium">Header image</span>
+              </button>
+            )}
+          </div>
 
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={headerSubtitleValue}
-                onChange={(e) =>
-                  onChangeAppearance((prev) => ({
-                    ...prev,
-                    headerSubtitle: e.target.value,
-                  }))
-                }
-                aria-label="Report subheading"
-                title="Edit subheading shown on the second line of the printout"
-                className="-ml-2 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-sm font-medium text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50 focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:focus:border-blue-500 dark:focus:bg-zinc-800"
-              />
-              <Pencil className="h-3 w-3 shrink-0 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
-            </div>
+          <div className="min-w-0 space-y-2">
+            <input
+              type="text"
+              value={headerTitleValue}
+              onChange={(e) =>
+                onChangeAppearance((prev) => ({
+                  ...prev,
+                  headerTitle: e.target.value,
+                }))
+              }
+              aria-label="Report shoot name and year heading"
+              title="Edit shoot name / year heading for printout"
+              className="min-h-[46px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xl font-semibold text-zinc-900 placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-2xl dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
+            />
+
+            <input
+              type="text"
+              value={headerSubtitleValue}
+              onChange={(e) =>
+                onChangeAppearance((prev) => ({
+                  ...prev,
+                  headerSubtitle: e.target.value,
+                }))
+              }
+              aria-label="Report subheading"
+              title="Edit subheading shown on the second line of the printout"
+              className="min-h-[42px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-600 placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
+            />
 
             <p className="pt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
               {includedDays.length} of {seasonDays.length} days included
             </p>
-          </div>
-
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              disabled={report.daysCount === 0}
-              onClick={() => onPrintSummary(report)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-zinc-300 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500 dark:disabled:bg-zinc-700"
-            >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              Print Summary
-            </button>
           </div>
         </div>
 
@@ -548,6 +591,8 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
           <SeasonSummaryImageControls
             appearance={appearance}
             onChange={onChangeAppearance}
+            headerSectionRef={headerImageSectionRef}
+            headerOpenSignal={headerOpenSignal}
           />
         </div>
 

@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookmarkPlus,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -13,7 +14,9 @@ import {
 } from 'lucide-react';
 import { DuplicateDateModal } from './components/DuplicateDateModal';
 import { LogDayTab } from './components/LogDayTab';
-import { OfflineIndicator } from './components/PWAStatus';
+import { AppUpdateBanner, OfflineIndicator } from './components/PWAStatus';
+import { useAppUpdater } from './hooks/useAppUpdater';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import { PrintDeck } from './components/PrintDeck';
 import { SeasonSummaryPrintSheet } from './components/SeasonSummaryPrintSheet';
 import { SeasonSummaryTab } from './components/SeasonSummaryTab';
@@ -108,8 +111,29 @@ export default function App() {
   const [pendingBackup, setPendingBackup] = useState<GameBookBackupPayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
 
+  const [seasonDropdownOpen, setSeasonDropdownOpen] = useState(false);
+  const seasonPickerRef = React.useRef<HTMLDivElement | null>(null);
+
   const storageReadyRef = React.useRef<boolean>(false);
   const isPrintingRef = React.useRef<boolean>(false);
+  const appUpdater = useAppUpdater();
+  const pwaInstall = usePWAInstall();
+
+  // Close the season list dropdown on outside click
+  useEffect(() => {
+    if (!seasonDropdownOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (seasonPickerRef.current && !seasonPickerRef.current.contains(e.target as Node)) {
+        setSeasonDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [seasonDropdownOpen]);
 
   // Apply light/auto/dark theme to documentElement and subscribe to system changes in 'auto' mode.
   // Skip toggling while Print Preview is active so Chromium/WebKit print light-mode emulation
@@ -422,16 +446,12 @@ export default function App() {
     setActiveSeasonLabel(nextLabel);
   };
 
-  const handleCycleSeason = (direction: 'prev' | 'next') => {
-    if (availableSeasons.length <= 1) return;
-    // availableSeasons is sorted newest-first:
-    // Left arrow (<) moves to older seasons (higher index); right arrow (>) moves to newer (lower index).
-    const nextIdx =
-      direction === 'prev'
-        ? Math.min(availableSeasons.length - 1, activeSeasonIndex + 1)
-        : Math.max(0, activeSeasonIndex - 1);
-    const target = availableSeasons[nextIdx];
-    if (!target || target === activeSeasonLabel) return;
+  const handleSelectSeason = (target: string) => {
+    setSeasonDropdownOpen(false);
+    if (!target || target === activeSeasonLabel) {
+      setSeasonInputText(activeSeasonLabel);
+      return;
+    }
     setActiveSeasonLabel(target);
     setSummaryAppearance((prev) => (prev.headerTitle ? { ...prev, headerTitle: '' } : prev));
     const daysInTarget = sortShootDaysChronologically(
@@ -442,6 +462,19 @@ export default function App() {
       setEditingDayId(daysInTarget[daysInTarget.length - 1].id);
       setPreviewIndex(0);
     }
+  };
+
+  const handleCycleSeason = (direction: 'prev' | 'next') => {
+    if (availableSeasons.length <= 1) return;
+    // availableSeasons is sorted newest-first:
+    // Left arrow (<) moves to older seasons (higher index); right arrow (>) moves to newer (lower index).
+    const nextIdx =
+      direction === 'prev'
+        ? Math.min(availableSeasons.length - 1, activeSeasonIndex + 1)
+        : Math.max(0, activeSeasonIndex - 1);
+    const target = availableSeasons[nextIdx];
+    if (!target) return;
+    handleSelectSeason(target);
   };
 
   const handleStartNewSeason = () => {
@@ -846,25 +879,87 @@ export default function App() {
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
 
-                <input
-                  type="text"
-                  list="gamebook-season-options"
-                  value={seasonInputText}
-                  onChange={(e) => setSeasonInputText(e.target.value)}
-                  onBlur={(e) => commitSeasonLabelEdit(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    } else if (e.key === 'Escape') {
-                      setSeasonInputText(activeSeasonLabel);
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder="Estate Name - 2026/27"
-                  aria-label="Active shoot and season name"
-                  title="Edit to rename this shoot/season across all saved days"
-                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-center text-sm font-semibold text-zinc-900 placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
-                />
+                <div ref={seasonPickerRef} className="relative flex min-w-0 flex-1 items-center">
+                  <input
+                    type="text"
+                    value={seasonInputText}
+                    onChange={(e) => setSeasonInputText(e.target.value)}
+                    onBlur={(e) => commitSeasonLabelEdit(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setSeasonDropdownOpen(false);
+                        e.currentTarget.blur();
+                      } else if (e.key === 'Escape') {
+                        setSeasonInputText(activeSeasonLabel);
+                        setSeasonDropdownOpen(false);
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder="Estate Name - 2026/27"
+                    aria-label="Active shoot and season name"
+                    title="Edit to rename this shoot/season across all saved days"
+                    className="min-h-[38px] w-full min-w-0 rounded-lg border border-zinc-300 bg-white pl-9 pr-9 py-1.5 text-center text-sm font-semibold text-zinc-900 placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
+                  />
+
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setSeasonDropdownOpen((open) => !open)}
+                    aria-label="Show all seasons"
+                    aria-expanded={seasonDropdownOpen}
+                    aria-haspopup="listbox"
+                    title="Switch season"
+                    className="absolute right-1 flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                  >
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform ${seasonDropdownOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {seasonDropdownOpen && (
+                    <div
+                      role="listbox"
+                      aria-label="Saved seasons"
+                      className="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+                    >
+                      {availableSeasons.map((season) => {
+                        const isActive = season === activeSeasonLabel;
+                        const isUnsaved = isActive && isCurrentSeasonUnsaved;
+                        return (
+                          <button
+                            key={season}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleSelectSeason(season)}
+                            className={`flex min-h-[40px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm transition-colors ${
+                              isActive
+                                ? 'bg-blue-50 font-semibold text-blue-900 dark:bg-blue-950/60 dark:text-blue-200'
+                                : 'text-zinc-800 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                            }`}
+                          >
+                            <span className="truncate">{season}</span>
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {isUnsaved && (
+                                <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+                                  New
+                                </span>
+                              )}
+                              {isActive && (
+                                <Check
+                                  className="h-4 w-4 text-blue-700 dark:text-blue-400"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
                 {isViewingMostRecentSeason ? (
                   <button
@@ -892,12 +987,6 @@ export default function App() {
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
-
-                <datalist id="gamebook-season-options">
-                  {availableSeasons.map((season) => (
-                    <option key={season} value={season} />
-                  ))}
-                </datalist>
               </div>
             </div>
           </div>
@@ -1002,6 +1091,14 @@ export default function App() {
               onCancelPendingBackup={() => setPendingBackup(null)}
               onResetSampleDay={handleResetSampleDay}
               onNotify={(msg) => setSaveNotice(msg)}
+              needRefresh={appUpdater.needRefresh}
+              updateCheckStatus={appUpdater.checkStatus}
+              isClearingCache={appUpdater.isClearingCache}
+              buildLabel={appUpdater.buildLabel}
+              onCheckForUpdate={() => void appUpdater.checkForUpdate()}
+              onApplyUpdate={() => void appUpdater.applyUpdate()}
+              onClearCacheAndReload={() => void appUpdater.clearCacheAndReload()}
+              pwaInstall={pwaInstall}
             />
           )}
         </main>
@@ -1033,6 +1130,11 @@ export default function App() {
           </div>
         </nav>
 
+        <AppUpdateBanner
+          visible={appUpdater.showUpdateBanner}
+          onUpdate={() => void appUpdater.applyUpdate()}
+          onDismiss={appUpdater.dismissBanner}
+        />
         <OfflineIndicator />
       </div>
 

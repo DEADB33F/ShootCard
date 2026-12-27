@@ -644,7 +644,7 @@ export function checkDateWithinTwoDays(
     isWithinTwoDays: false,
     parsed: true,
     diffDays,
-    message: `Shoot date is ${direction} (more than 2 days from today).`,
+    message: `Shoot date is ${direction}.`,
   };
 }
 

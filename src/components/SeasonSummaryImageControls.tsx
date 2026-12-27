@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import type { SeasonSummaryAppearance } from '../types/gamebook';
 import { getWatermarkFilter, getWatermarkMaskStyle } from '../utils/gamebookLogic';
@@ -13,11 +13,15 @@ import {
 interface SeasonSummaryImageControlsProps {
   appearance: SeasonSummaryAppearance;
   onChange: (updater: (prev: SeasonSummaryAppearance) => SeasonSummaryAppearance) => void;
+  headerSectionRef?: React.RefObject<HTMLDivElement | null>;
+  headerOpenSignal?: number;
 }
 
 export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProps> = ({
   appearance,
   onChange,
+  headerSectionRef,
+  headerOpenSignal = 0,
 }) => {
   const headerInputRef = useRef<HTMLInputElement | null>(null);
   const watermarkInputRef = useRef<HTMLInputElement | null>(null);
@@ -28,6 +32,12 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
   const [headerCustomOpen, setHeaderCustomOpen] = useState(false);
   const [watermarkSketchOpen, setWatermarkSketchOpen] = useState(false);
   const [watermarkCustomOpen, setWatermarkCustomOpen] = useState(false);
+
+  useEffect(() => {
+    if (headerOpenSignal > 0) {
+      setHeaderCustomOpen(true);
+    }
+  }, [headerOpenSignal]);
 
   const handleFileSelected = async (
     target: 'header' | 'watermark',
@@ -85,7 +95,10 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {/* Header Image Slot (no opacity or edge fade sliders) */}
-        <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+        <div
+          ref={headerSectionRef}
+          className="scroll-mt-32 space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
               Header Image

@@ -400,8 +400,8 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
           <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
             {(
               [
-                { id: 'editorial', label: 'Editorial Serif', fontClass: 'font-display' },
-                { id: 'clean', label: 'Modern Sans', fontClass: 'font-sans' },
+                { id: 'editorial', label: 'Traditional', fontClass: 'font-display' },
+                { id: 'clean', label: 'Modern', fontClass: 'font-sans' },
               ] as { id: CardFontStyle; label: string; fontClass: string }[]
             ).map((styleOption) => (
               <button

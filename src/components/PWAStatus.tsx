@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
-import { Download, WifiOff, X } from 'lucide-react';
-import { usePWAInstall } from '../hooks/usePWAInstall';
+import { Download, RefreshCw, WifiOff, X } from 'lucide-react';
+import type { PWAInstallState } from '../hooks/usePWAInstall';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
-export const PWAInstallButton: React.FC = () => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+interface PWAInstallButtonProps {
+  installState: PWAInstallState;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ installState }) => {
+  const { isInstallable, isInstalled, isIOS, install } = installState;
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   if (isInstalled) {
@@ -94,6 +98,53 @@ export const OfflineIndicator: React.FC = () => {
     >
       <WifiOff className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
       <span>Offline Mode · Ready to edit and print locally</span>
+    </div>
+  );
+};
+
+interface AppUpdateBannerProps {
+  visible: boolean;
+  onUpdate: () => void;
+  onDismiss: () => void;
+}
+
+export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({
+  visible,
+  onUpdate,
+  onDismiss,
+}) => {
+  if (!visible) return null;
+
+  return (
+    <div
+      className="no-print fixed bottom-20 right-4 left-4 z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs text-zinc-900 shadow-lg sm:left-auto lg:bottom-5 lg:right-5 dark:border-blue-800/70 dark:bg-zinc-900 dark:text-zinc-100"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="min-w-0">
+        <span className="block font-semibold">New version available</span>
+        <span className="block text-zinc-500 dark:text-zinc-400">
+          Reload to apply the latest update.
+        </span>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onUpdate}
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          Update
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss update notice"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 };

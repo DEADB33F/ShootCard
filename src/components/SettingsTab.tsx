@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
+import { Monitor, Moon, RefreshCw, RotateCcw, Sun } from 'lucide-react';
+import type { UpdateCheckStatus } from '../hooks/useAppUpdater';
+import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { AppDefaults, PaperPresetId, ThemeMode } from '../types/gamebook';
 import { PAPER_SPECS } from '../utils/gamebookLogic';
 import type { GameBookBackupPayload } from '../utils/storage';
@@ -22,6 +24,14 @@ interface SettingsTabProps {
   onCancelPendingBackup: () => void;
   onResetSampleDay: () => void;
   onNotify: (msg: string) => void;
+  needRefresh: boolean;
+  updateCheckStatus: UpdateCheckStatus;
+  isClearingCache: boolean;
+  buildLabel: string;
+  onCheckForUpdate: () => void;
+  onApplyUpdate: () => void;
+  onClearCacheAndReload: () => void;
+  pwaInstall: PWAInstallState;
 }
 
 const THEME_OPTIONS: Array<{
@@ -50,6 +60,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onCancelPendingBackup,
   onResetSampleDay,
   onNotify,
+  needRefresh,
+  updateCheckStatus,
+  isClearingCache,
+  buildLabel,
+  onCheckForUpdate,
+  onApplyUpdate,
+  onClearCacheAndReload,
+  pwaInstall,
 }) => {
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [quarryText, setQuarryText] = useState(() =>
@@ -271,16 +289,68 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-          <div>
+          <div className="min-w-0">
             <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
-              Install on Device
+              App Updates
             </span>
             <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-              Run GameBook App offline directly from your home screen or desktop.
+              {updateCheckStatus === 'checking' && 'Checking for a newer version…'}
+              {updateCheckStatus === 'up-to-date' && `You're up to date · Build ${buildLabel}`}
+              {updateCheckStatus === 'update-available' && 'A new version is ready to install.'}
+              {updateCheckStatus === 'offline' && 'Offline — using your cached version.'}
+              {updateCheckStatus === 'error' && "Couldn't reach the server to check for updates."}
+              {updateCheckStatus === 'idle' && `Build ${buildLabel} · Saved data stays intact on refresh.`}
             </span>
           </div>
-          <PWAInstallButton />
+          <div className="flex flex-wrap items-center gap-2">
+            {needRefresh ? (
+              <button
+                type="button"
+                onClick={onApplyUpdate}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Update & Reload
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={updateCheckStatus === 'checking' || isClearingCache}
+                onClick={onCheckForUpdate}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${updateCheckStatus === 'checking' ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                Check for Updates
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={isClearingCache}
+              onClick={onClearCacheAndReload}
+              title="Clears cached app files only — keeps all saved shoot days, watermarks, and settings."
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800/70 dark:text-zinc-300 dark:hover:bg-zinc-700"
+            >
+              {isClearingCache ? 'Clearing…' : 'Clear Cache & Reload'}
+            </button>
+          </div>
         </div>
+
+        {pwaInstall.canShowInstallUI && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+            <div>
+              <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                Install on Device
+              </span>
+              <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                Run GameBook App offline directly from your home screen or desktop.
+              </span>
+            </div>
+            <PWAInstallButton installState={pwaInstall} />
+          </div>
+        )}
       </section>
     </div>
   );
