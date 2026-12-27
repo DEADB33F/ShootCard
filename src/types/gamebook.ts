@@ -80,6 +80,8 @@ export interface ReleasedQuarryEntry {
 
 export type ReleasedBySeasonMap = Record<string, ReleasedQuarryEntry[]>;
 
+export type RegularGunsBySeasonMap = Record<string, string[]>;
+
 export interface SeasonQuarryTotal {
   name: string;
   total: number;
@@ -124,6 +126,7 @@ export interface SeasonSummaryAppearance {
   watermarkOpacity: number;
   watermarkFade: number;
   watermarkTone: WatermarkTone;
+  showRegularGunsOnPrint: boolean;
 }
 
 export interface AppDefaults {

@@ -6,6 +6,7 @@ import type {
   PaperSpec,
   PrintSelectionMode,
   QuarryEntry,
+  RegularGunsBySeasonMap,
   ReleasedBySeasonMap,
   ReleasedQuarryEntry,
   SeasonDayRow,
@@ -51,8 +52,8 @@ export const DEFAULT_SHOOT_DAY_DRAFT: ShootDayDraft = {
   dayDetails: '',
   dayNotes: '',
   quarryItems: [
-    { id: 'q-1', name: 'Pheasants', quantity: '93', note: '' },
-    { id: 'q-2', name: 'Partridge', quantity: '12', note: '' },
+    { id: 'q-1', name: 'Pheasants', quantity: '93', note: '1 White' },
+    { id: 'q-2', name: 'Partridge', quantity: '12', note: '2 English' },
     { id: 'q-3', name: 'Duck', quantity: '0', note: '' },
     { id: 'q-4', name: 'Woodcock', quantity: '', note: '' },
     { id: 'q-5', name: 'Various', quantity: '', note: '' },
@@ -62,16 +63,15 @@ export const DEFAULT_SHOOT_DAY_DRAFT: ShootDayDraft = {
   gunsHeader: 'Guns & Guests',
   highlightTopName: true,
   gunsListRaw: [
-    'James Bradwell',
-    'James Dickens',
-    'Gavin Pond',
-    'Alan Ibbotson',
-    'Andrew Hatfield',
-    'Ben Smith',
-    'Bill Musson',
-    'Bill Scorror',
-    'Meg Sweet',
-    'Tom Leaman',
+    'Hooray Henry',
+    'Trustfund Tom',
+    'Piers Purdey',
+    'Jemima Jodhpurs',
+    'Gilet George',
+    'Rupert Redtrousers',
+    'Cityboy Cyril',
+    'Shitdog Simeon',
+    'Lowshot Laurence',
   ].join('\n'),
   paperPreset: 'a6',
   fontStyle: 'clean',
@@ -96,6 +96,7 @@ export const DEFAULT_SEASON_SUMMARY_APPEARANCE: SeasonSummaryAppearance = {
   watermarkOpacity: 0.12,
   watermarkFade: 0,
   watermarkTone: 'color',
+  showRegularGunsOnPrint: true,
 };
 
 export function sanitizeThemeMode(input: unknown): ThemeMode {
@@ -334,6 +335,10 @@ export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearanc
       raw.watermarkTone,
       DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkTone
     ),
+    showRegularGunsOnPrint:
+      typeof raw.showRegularGunsOnPrint === 'boolean'
+        ? raw.showRegularGunsOnPrint
+        : DEFAULT_SEASON_SUMMARY_APPEARANCE.showRegularGunsOnPrint,
   };
 }
 
@@ -533,6 +538,36 @@ export function renameSeasonInReleasedMap(
       }
     }
     next[to] = Array.from(byKey.values());
+  } else {
+    next[to] = moving;
+  }
+  return next;
+}
+
+export function renameSeasonInRegularGunsMap(
+  regularGunsBySeason: RegularGunsBySeasonMap,
+  oldLabel: string,
+  newLabel: string
+): RegularGunsBySeasonMap {
+  const from = oldLabel.trim();
+  const to = newLabel.trim();
+  if (!from || !to || from === to || !(from in regularGunsBySeason)) {
+    return regularGunsBySeason;
+  }
+  const next: RegularGunsBySeasonMap = { ...regularGunsBySeason };
+  const moving = next[from] ?? [];
+  delete next[from];
+  if (to in next && Array.isArray(next[to]) && next[to].length > 0) {
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const name of [...next[to], ...moving]) {
+      const cleaned = name.trim();
+      const key = cleaned.toLowerCase();
+      if (!cleaned || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(cleaned);
+    }
+    next[to] = merged;
   } else {
     next[to] = moving;
   }

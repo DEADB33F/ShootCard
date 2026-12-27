@@ -1,9 +1,14 @@
 import type {
+  RegularGunsBySeasonMap,
   ReleasedBySeasonMap,
   ShootDayDraft,
   ShootDayRecord,
 } from '../types/gamebook';
-import { sanitizeShootDayDraft, sanitizeShootDayRecords } from './gamebookLogic';
+import {
+  parseGunsList,
+  sanitizeShootDayDraft,
+  sanitizeShootDayRecords,
+} from './gamebookLogic';
 
 export const STORAGE_KEYS = {
   DRAFT: 'gamebook_current_draft_v1',
@@ -13,6 +18,7 @@ export const STORAGE_KEYS = {
   CUSTOM_WATERMARKS: 'gamebook_custom_watermarks_v1',
   WATERMARK_UI: 'gamebook_watermark_ui_v1',
   RELEASED_BIRDS: 'gamebook_released_birds_v1',
+  REGULAR_GUNS: 'gamebook_regular_guns_v1',
   SEASON_APPEARANCE: 'gamebook_season_appearance_v1',
   APP_DEFAULTS: 'gamebook_app_defaults_v1',
   THEME_MODE: 'gamebook_theme_mode_v1',
@@ -112,6 +118,7 @@ export interface GameBookBackupPayload {
   currentDraft: ShootDayDraft | null;
   shootDays: ShootDayRecord[];
   releasedBySeason?: ReleasedBySeasonMap;
+  regularGunsBySeason?: RegularGunsBySeasonMap;
 }
 
 function isUploadedDataUrl(value: string | null | undefined): boolean {
@@ -155,11 +162,28 @@ export function sanitizeReleasedBySeason(input: unknown): ReleasedBySeasonMap {
   return result;
 }
 
+export function sanitizeRegularGunsBySeason(input: unknown): RegularGunsBySeasonMap {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const result: RegularGunsBySeasonMap = {};
+  for (const [seasonKey, entries] of Object.entries(input as Record<string, unknown>)) {
+    if (!Array.isArray(entries)) continue;
+    const raw = entries
+      .filter((item): item is string => typeof item === 'string')
+      .join('\n');
+    const cleaned = parseGunsList(raw);
+    if (cleaned.length > 0) {
+      result[seasonKey] = cleaned;
+    }
+  }
+  return result;
+}
+
 export function buildBackupPayload(
   currentDraft: ShootDayDraft,
   shootDays: ShootDayRecord[],
   releasedBySeason?: ReleasedBySeasonMap,
-  activeSeasonLabel?: string
+  activeSeasonLabel?: string,
+  regularGunsBySeason?: RegularGunsBySeasonMap
 ): GameBookBackupPayload {
   return {
     app: 'GameBook',
@@ -174,6 +198,9 @@ export function buildBackupPayload(
     })),
     ...(releasedBySeason && Object.keys(releasedBySeason).length > 0
       ? { releasedBySeason }
+      : {}),
+    ...(regularGunsBySeason && Object.keys(regularGunsBySeason).length > 0
+      ? { regularGunsBySeason }
       : {}),
   };
 }
@@ -207,6 +234,11 @@ export function parseBackupJson(rawText: string): GameBookBackupPayload {
       ? sanitizeReleasedBySeason(obj.releasedBySeason)
       : undefined;
 
+  const regularGunsBySeason =
+    obj.regularGunsBySeason !== undefined
+      ? sanitizeRegularGunsBySeason(obj.regularGunsBySeason)
+      : undefined;
+
   return {
     app: 'GameBook',
     version: 2,
@@ -219,5 +251,6 @@ export function parseBackupJson(rawText: string): GameBookBackupPayload {
     currentDraft: hasValidDraft ? sanitizeShootDayDraft(obj.currentDraft) : null,
     shootDays,
     ...(releasedBySeason ? { releasedBySeason } : {}),
+    ...(regularGunsBySeason ? { regularGunsBySeason } : {}),
   };
 }

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import type {
   ReleasedQuarryEntry,
@@ -26,6 +26,8 @@ interface SeasonSummaryTabProps {
   onSetAllIncluded: (includeAll: boolean) => void;
   releasedEntries: ReleasedQuarryEntry[];
   onChangeReleasedEntries: (entries: ReleasedQuarryEntry[]) => void;
+  regularGuns: string[];
+  onChangeRegularGuns: (names: string[]) => void;
   appearance: SeasonSummaryAppearance;
   onChangeAppearance: (updater: (prev: SeasonSummaryAppearance) => SeasonSummaryAppearance) => void;
   onEditDay: (id: string) => void;
@@ -41,6 +43,8 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
   onSetAllIncluded,
   releasedEntries,
   onChangeReleasedEntries,
+  regularGuns,
+  onChangeRegularGuns,
   appearance,
   onChangeAppearance,
   onEditDay,
@@ -49,6 +53,18 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
 }) => {
   const headerImageSectionRef = useRef<HTMLDivElement | null>(null);
   const [headerOpenSignal, setHeaderOpenSignal] = useState(0);
+  const [regularGunsText, setRegularGunsText] = useState<string>(() => regularGuns.join('\n'));
+
+  useEffect(() => {
+    const currentParsed = parseGunsList(regularGunsText);
+    const matches =
+      currentParsed.length === regularGuns.length &&
+      currentParsed.every((name, idx) => name === regularGuns[idx]);
+    if (!matches) {
+      setRegularGunsText(regularGuns.join('\n'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSeasonLabel, regularGuns]);
 
   const handleJumpToHeaderImageUpload = () => {
     setHeaderOpenSignal((n) => n + 1);
@@ -583,6 +599,52 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add Released Species
             </button>
+          </div>
+        </div>
+
+        {/* Regular Guns / Syndicate Members */}
+        <div className="border-t border-zinc-200 pt-5 dark:border-zinc-800">
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            Regular Guns ({activeSeasonLabel})
+          </h3>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            One name per line or comma-separated
+          </p>
+
+          <div className="mt-3 space-y-3">
+            <textarea
+              rows={5}
+              value={regularGunsText}
+              onChange={(e) => {
+                const nextText = e.target.value;
+                setRegularGunsText(nextText);
+                onChangeRegularGuns(parseGunsList(nextText));
+              }}
+              placeholder="Joe Bloggs&#10;John Smith"
+              aria-label="Regular guns for this season"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
+            />
+
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                checked={appearance.showRegularGunsOnPrint}
+                onChange={(e) =>
+                  onChangeAppearance((prev) => ({
+                    ...prev,
+                    showRegularGunsOnPrint: e.target.checked,
+                  }))
+                }
+                className="h-4.5 w-4.5 rounded border-zinc-300 text-blue-700 focus:ring-blue-700 dark:border-zinc-600 dark:bg-zinc-800"
+              />
+              <span>Show on season summary</span>
+            </label>
+
+            {regularGuns.length > 0 && appearance.showRegularGunsOnPrint && (
+              <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
+                {regularGuns.join('  •  ')}
+              </p>
+            )}
           </div>
         </div>
 

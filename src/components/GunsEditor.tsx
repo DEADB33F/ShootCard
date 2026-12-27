@@ -1,11 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, Trash2, Users } from 'lucide-react';
 import type { ShootDayDraft } from '../types/gamebook';
 
 interface GunsEditorProps {
   draft: ShootDayDraft;
   parsedGuns: string[];
   knownGunNames: string[];
+  regularGuns?: string[];
   onChange: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
 }
 
@@ -13,14 +14,20 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
   draft,
   parsedGuns,
   knownGunNames,
+  regularGuns = [],
   onChange,
 }) => {
   const [inputMode, setInputMode] = useState<'list' | 'bulk'>('list');
   const [quickName, setQuickName] = useState('');
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [highlightedIdx, setHighlightedIdx] = useState<number>(-1);
+  const [dropdownPos, setDropdownPos] = useState<{ openAbove: boolean; maxHeight: number }>({
+    openAbove: false,
+    maxHeight: 224,
+  });
   const blurTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   const currentGunSet = useMemo(
     () => new Set(parsedGuns.map((g) => g.trim().toLowerCase())),
@@ -44,6 +51,59 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
     }
     return [...startsWith, ...includes].slice(0, 8);
   }, [knownGunNames, currentGunSet, quickName]);
+
+  const updateDropdownPosition = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const viewportHeight = vv ? vv.height : window.innerHeight;
+    const viewportTop = vv ? vv.offsetTop : 0;
+    const headerEl = document.querySelector('header');
+    const headerBottom = headerEl ? headerEl.getBoundingClientRect().bottom : 0;
+    const topClearance = Math.max(viewportTop + 12, headerBottom + 8);
+    const hasMobileTabBar = window.innerWidth < 1024 && !vv?.height ? true : window.innerWidth < 1024 && vv ? vv.height >= window.innerHeight - 100 : false;
+    const bottomClearance = hasMobileTabBar ? 76 : 16;
+
+    const spaceBelow = Math.max(0, viewportTop + viewportHeight - rect.bottom - bottomClearance);
+    const spaceAbove = Math.max(0, rect.top - topClearance);
+    const openAbove = spaceBelow < 200 && spaceAbove > spaceBelow;
+    const available = openAbove ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(96, Math.min(240, Math.floor(available - 8)));
+
+    setDropdownPos({ openAbove, maxHeight });
+  }, []);
+
+  useEffect(() => {
+    if (!isSuggestionsOpen || suggestions.length === 0) return;
+    updateDropdownPosition();
+    const onScrollOrResize = () => updateDropdownPosition();
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', onScrollOrResize);
+    vv?.addEventListener('scroll', onScrollOrResize);
+    return () => {
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+      vv?.removeEventListener('resize', onScrollOrResize);
+      vv?.removeEventListener('scroll', onScrollOrResize);
+    };
+  }, [isSuggestionsOpen, suggestions.length, updateDropdownPosition]);
+
+  useEffect(() => {
+    if (highlightedIdx < 0 || !listRef.current) return;
+    const item = listRef.current.children[highlightedIdx] as HTMLElement | undefined;
+    item?.scrollIntoView({ block: 'nearest' });
+  }, [highlightedIdx]);
+
+  const handleAddRegulars = () => {
+    if (regularGuns.length === 0) return;
+    onChange((prev) => ({
+      ...prev,
+      gunsListRaw: regularGuns.join('\n'),
+    }));
+  };
 
   const appendGunName = (rawName: string) => {
     const cleaned = rawName.trim();
@@ -153,6 +213,7 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
             aria-controls="gun-autocomplete-list"
             onFocus={() => {
               if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+              updateDropdownPosition();
               setIsSuggestionsOpen(true);
             }}
             onBlur={() => {
@@ -164,6 +225,7 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
             onKeyDown={handleKeyDown}
             onChange={(e) => {
               setQuickName(e.target.value);
+              updateDropdownPosition();
               setIsSuggestionsOpen(true);
               setHighlightedIdx(-1);
             }}
@@ -174,9 +236,13 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
 
           {isSuggestionsOpen && suggestions.length > 0 && (
             <ul
+              ref={listRef}
               id="gun-autocomplete-list"
               role="listbox"
-              className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+              style={{ maxHeight: `${dropdownPos.maxHeight}px` }}
+              className={`absolute left-0 right-0 z-20 overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 ${
+                dropdownPos.openAbove ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+              }`}
             >
               {suggestions.map((suggestion, idx) => {
                 const active = idx === highlightedIdx;
@@ -226,15 +292,39 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
             aria-label="Paste guns list"
             className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-3 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
           />
-          <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Paste one name per line or separated by commas. Duplicates are ignored.
-          </p>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Paste one name per line or separated by commas. Duplicates are ignored.
+            </p>
+            {parsedGuns.length === 0 && regularGuns.length > 0 && (
+              <button
+                type="button"
+                onClick={handleAddRegulars}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 whitespace-nowrap dark:border-blue-900/70 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950"
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                Add regulars ({regularGuns.length})
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="max-h-[420px] divide-y divide-zinc-200 overflow-y-auto rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950/60">
           {parsedGuns.length === 0 ? (
-            <div className="px-4 py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              No guns added yet.
+            <div className="px-4 py-10 text-center">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                No guns added yet.
+              </p>
+              {regularGuns.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAddRegulars}
+                  className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-900/70 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950"
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add regulars ({regularGuns.length})
+                </button>
+              )}
             </div>
           ) : (
             parsedGuns.map((name, idx) => (

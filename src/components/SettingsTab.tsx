@@ -275,7 +275,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               Load Sample Shoot Day
             </span>
             <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-              Replaces only the unsaved form draft (your saved days remain intact).
+              Replaces only the unsaved form draft (saved days remain intact).
             </span>
           </div>
           <button

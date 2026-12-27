@@ -16,6 +16,7 @@ interface LogDayTabProps {
   onChangeDraft: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
   parsedGuns: string[];
   knownGunNames: string[];
+  regularGuns?: string[];
   activeSeasonLabel: string;
   seasonDays: ShootDayRecord[];
   editingDayId: string | null;
@@ -33,6 +34,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
   onChangeDraft,
   parsedGuns,
   knownGunNames,
+  regularGuns,
   activeSeasonLabel,
   seasonDays,
   editingDayId,
@@ -232,6 +234,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
             draft={draft}
             parsedGuns={parsedGuns}
             knownGunNames={knownGunNames}
+            regularGuns={regularGuns}
             onChange={onChangeDraft}
           />
         </section>

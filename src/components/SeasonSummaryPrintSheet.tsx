@@ -10,11 +10,13 @@ import { SeasonBagChart } from './SeasonBagChart';
 interface SeasonSummaryPrintSheetProps {
   report: SeasonSummaryReport;
   appearance?: SeasonSummaryAppearance;
+  regularGuns?: string[];
 }
 
 export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = ({
   report,
   appearance,
+  regularGuns = [],
 }) => {
   const pageRule = `
     @page { size: A4 portrait; margin: 14mm 13mm; }
@@ -129,6 +131,19 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
               }}
             >
               {resolvedHeaderSubtitle}
+            </div>
+          )}
+          {appearance?.showRegularGunsOnPrint !== false && regularGuns.length > 0 && (
+            <div
+              style={{
+                fontSize: '9.5px',
+                fontWeight: 400,
+                color: '#52525B',
+                marginTop: '6px',
+                lineHeight: 1.45,
+              }}
+            >
+              {regularGuns.join('  •  ')}
             </div>
           )}
         </header>

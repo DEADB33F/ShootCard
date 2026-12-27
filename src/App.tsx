@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import darkModeCircleIcon from './assets/images/gamecard-icon-120-circle.png';
 import {
   BarChart3,
   BookmarkPlus,
@@ -13,6 +14,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { DuplicateDateModal } from './components/DuplicateDateModal';
+import { WATERMARK_PRESETS } from './components/ImagePickerParts';
 import { LogDayTab } from './components/LogDayTab';
 import { AppUpdateBanner, OfflineIndicator } from './components/PWAStatus';
 import { useAppUpdater } from './hooks/useAppUpdater';
@@ -25,6 +27,7 @@ import { ShootCardsTab } from './components/ShootCardsTab';
 import type {
   AppDefaults,
   PrintSelectionMode,
+  RegularGunsBySeasonMap,
   ReleasedBySeasonMap,
   ReleasedQuarryEntry,
   SeasonSummaryAppearance,
@@ -49,6 +52,7 @@ import {
   PAPER_SPECS,
   parseGunsList,
   renameSeasonInRecords,
+  renameSeasonInRegularGunsMap,
   renameSeasonInReleasedMap,
   resolvePrintPages,
   sanitizeAppDefaults,
@@ -65,6 +69,7 @@ import {
   idbGet,
   idbSet,
   parseBackupJson,
+  sanitizeRegularGunsBySeason,
   sanitizeReleasedBySeason,
   STORAGE_KEYS,
 } from './utils/storage';
@@ -100,6 +105,7 @@ export default function App() {
   const [excludedDayIds, setExcludedDayIds] = useState<Set<string>>(() => new Set());
   const [seasonPrintReport, setSeasonPrintReport] = useState<SeasonSummaryReport | null>(null);
   const [releasedBySeason, setReleasedBySeason] = useState<ReleasedBySeasonMap>({});
+  const [regularGunsBySeason, setRegularGunsBySeason] = useState<RegularGunsBySeasonMap>({});
   const [summaryAppearance, setSummaryAppearance] = useState<SeasonSummaryAppearance>(
     DEFAULT_SEASON_SUMMARY_APPEARANCE
   );
@@ -194,6 +200,7 @@ export default function App() {
         storedEditingId,
         storedActiveSeason,
         storedReleased,
+        storedRegularGuns,
         storedSummaryAppearance,
         storedDefaults,
         storedThemeMode,
@@ -203,6 +210,7 @@ export default function App() {
         idbGet<string>(STORAGE_KEYS.EDITING_ID),
         idbGet<string>(STORAGE_KEYS.ACTIVE_SEASON),
         idbGet<unknown>(STORAGE_KEYS.RELEASED_BIRDS),
+        idbGet<unknown>(STORAGE_KEYS.REGULAR_GUNS),
         idbGet<unknown>(STORAGE_KEYS.SEASON_APPEARANCE),
         idbGet<unknown>(STORAGE_KEYS.APP_DEFAULTS),
         idbGet<string>(STORAGE_KEYS.THEME_MODE),
@@ -232,6 +240,9 @@ export default function App() {
       }
       if (storedReleased !== undefined) {
         setReleasedBySeason(sanitizeReleasedBySeason(storedReleased));
+      }
+      if (storedRegularGuns !== undefined) {
+        setRegularGunsBySeason(sanitizeRegularGunsBySeason(storedRegularGuns));
       }
       if (storedSummaryAppearance !== undefined) {
         setSummaryAppearance(sanitizeSeasonAppearance(storedSummaryAppearance));
@@ -283,6 +294,11 @@ export default function App() {
     if (!storageReadyRef.current) return;
     void idbSet(STORAGE_KEYS.RELEASED_BIRDS, releasedBySeason);
   }, [releasedBySeason]);
+
+  useEffect(() => {
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.REGULAR_GUNS, regularGunsBySeason);
+  }, [regularGunsBySeason]);
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
@@ -411,7 +427,12 @@ export default function App() {
     [releasedBySeason, activeSeasonLabel]
   );
 
-  // Season descriptor commit with cascade rename across linked days & released birds
+  const currentSeasonRegularGuns: string[] = useMemo(
+    () => regularGunsBySeason[activeSeasonLabel] ?? [],
+    [regularGunsBySeason, activeSeasonLabel]
+  );
+
+  // Season descriptor commit with cascade rename across linked days, released birds & regular guns
   const commitSeasonLabelEdit = (rawValue: string) => {
     const nextLabel = rawValue.trim();
     const prevLabel = activeSeasonLabel.trim();
@@ -425,9 +446,16 @@ export default function App() {
       (day) => getRecordSeasonLabel(day) === prevLabel
     ).length;
 
-    if (matchingCount > 0 || prevLabel in releasedBySeason) {
+    if (
+      matchingCount > 0 ||
+      prevLabel in releasedBySeason ||
+      prevLabel in regularGunsBySeason
+    ) {
       setShootDays((prev) => renameSeasonInRecords(prev, prevLabel, nextLabel));
       setReleasedBySeason((prev) => renameSeasonInReleasedMap(prev, prevLabel, nextLabel));
+      setRegularGunsBySeason((prev) =>
+        renameSeasonInRegularGunsMap(prev, prevLabel, nextLabel)
+      );
       setSummaryAppearance((prev) =>
         prev.headerTitle === prevLabel ? { ...prev, headerTitle: nextLabel } : prev
       );
@@ -638,6 +666,21 @@ export default function App() {
     }));
   };
 
+  const handleChangeRegularGuns = (names: string[]) => {
+    setRegularGunsBySeason((prev) => {
+      if (names.length === 0) {
+        if (!(activeSeasonLabel in prev)) return prev;
+        const next = { ...prev };
+        delete next[activeSeasonLabel];
+        return next;
+      }
+      return {
+        ...prev,
+        [activeSeasonLabel]: names,
+      };
+    });
+  };
+
   // Printing handlers
   const handleReshuffle = () => {
     setShuffleSeed((prev) => prev + 137 + Math.floor(Math.random() * 500));
@@ -670,7 +713,8 @@ export default function App() {
       draft,
       shootDays,
       releasedBySeason,
-      activeSeasonLabel
+      activeSeasonLabel,
+      regularGunsBySeason
     );
     const json = JSON.stringify(payload, null, 2);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
@@ -713,6 +757,9 @@ export default function App() {
       if (pendingBackup.releasedBySeason) {
         setReleasedBySeason(sanitizeReleasedBySeason(pendingBackup.releasedBySeason));
       }
+      if (pendingBackup.regularGunsBySeason) {
+        setRegularGunsBySeason(sanitizeRegularGunsBySeason(pendingBackup.regularGunsBySeason));
+      }
       setSaveNotice(`Restored ${incoming.length} shoot days`);
     } else {
       setShootDays((prev) => {
@@ -726,6 +773,10 @@ export default function App() {
       if (pendingBackup.releasedBySeason) {
         const incomingReleased = sanitizeReleasedBySeason(pendingBackup.releasedBySeason);
         setReleasedBySeason((prev) => ({ ...incomingReleased, ...prev }));
+      }
+      if (pendingBackup.regularGunsBySeason) {
+        const incomingRegulars = sanitizeRegularGunsBySeason(pendingBackup.regularGunsBySeason);
+        setRegularGunsBySeason((prev) => ({ ...incomingRegulars, ...prev }));
       }
       setSaveNotice(`Merged ${incoming.length} shoot days`);
     }
@@ -741,10 +792,47 @@ export default function App() {
   };
 
   const handleResetSampleDay = () => {
-    setDraft(DEFAULT_SHOOT_DAY_DRAFT);
+    const hasExistingWatermark = Boolean(
+      draft.leftWatermarkDataUrl || draft.rightWatermarkDataUrl
+    );
+    const nextDraft: ShootDayDraft = { ...DEFAULT_SHOOT_DAY_DRAFT };
+
+    if (hasExistingWatermark) {
+      nextDraft.leftWatermarkDataUrl = draft.leftWatermarkDataUrl;
+      nextDraft.leftWatermarkOpacity = draft.leftWatermarkOpacity;
+      nextDraft.leftWatermarkFade = draft.leftWatermarkFade;
+      nextDraft.leftWatermarkTone = draft.leftWatermarkTone;
+      nextDraft.useSameWatermarkOnBoth = draft.useSameWatermarkOnBoth;
+      nextDraft.rightWatermarkDataUrl = draft.rightWatermarkDataUrl;
+      nextDraft.rightWatermarkOpacity = draft.rightWatermarkOpacity;
+      nextDraft.rightWatermarkFade = draft.rightWatermarkFade;
+      nextDraft.rightWatermarkTone = draft.rightWatermarkTone;
+    } else if (WATERMARK_PRESETS.length > 0) {
+      const firstIdx = Math.floor(Math.random() * WATERMARK_PRESETS.length);
+      const secondIdx =
+        WATERMARK_PRESETS.length > 1
+          ? (firstIdx + 1 + Math.floor(Math.random() * (WATERMARK_PRESETS.length - 1))) %
+            WATERMARK_PRESETS.length
+          : firstIdx;
+      nextDraft.leftWatermarkDataUrl = WATERMARK_PRESETS[firstIdx].src;
+      nextDraft.rightWatermarkDataUrl = WATERMARK_PRESETS[secondIdx].src;
+      nextDraft.useSameWatermarkOnBoth = false;
+    }
+
+    const currentSeason = getCurrentSeason();
+    const trimmedLabel = activeSeasonLabel.trim();
+    const isBareSeasonOnly =
+      !trimmedLabel || /^\d{4}\/\d{2}(?:\s*\(\d+\))?$/.test(trimmedLabel);
+    if (isBareSeasonOnly) {
+      const seasonYear = /^\d{4}\/\d{2}/.exec(trimmedLabel)?.[0] ?? currentSeason;
+      setActiveSeasonLabel(`Default Estate Shoot - ${seasonYear}`);
+    }
+
+    setDraft(nextDraft);
     setEditingDayId(null);
     setPreviewIndex(0);
     handleReshuffle();
+    setActiveTab('cards');
     setSaveNotice('Loaded sample shoot day');
   };
 
@@ -773,7 +861,13 @@ export default function App() {
                 src="./favicon-pheasant.png"
                 alt=""
                 referrerPolicy="no-referrer"
-                className="h-7 w-7 object-contain dark:invert"
+                className="h-7 w-7 object-contain dark:hidden"
+              />
+              <img
+                src={darkModeCircleIcon}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="hidden h-7 w-7 object-contain dark:block"
               />
               <span>GameBook App</span>
             </button>
@@ -1009,6 +1103,7 @@ export default function App() {
               onChangeDraft={setDraft}
               parsedGuns={parsedGuns}
               knownGunNames={knownGunNames}
+              regularGuns={currentSeasonRegularGuns}
               activeSeasonLabel={activeSeasonLabel}
               seasonDays={seasonDays}
               editingDayId={editingDayId}
@@ -1058,6 +1153,8 @@ export default function App() {
               onSetAllIncluded={handleSetAllIncluded}
               releasedEntries={currentSeasonReleasedEntries}
               onChangeReleasedEntries={handleChangeReleasedEntries}
+              regularGuns={currentSeasonRegularGuns}
+              onChangeRegularGuns={handleChangeRegularGuns}
               appearance={summaryAppearance}
               onChangeAppearance={setSummaryAppearance}
               onEditDay={handleEditDayFromSummary}
@@ -1077,7 +1174,13 @@ export default function App() {
               appDefaults={appDefaults}
               onChangeAppDefaults={setAppDefaults}
               buildCurrentBackup={() =>
-                buildBackupPayload(draft, shootDays, releasedBySeason, activeSeasonLabel)
+                buildBackupPayload(
+                  draft,
+                  shootDays,
+                  releasedBySeason,
+                  activeSeasonLabel,
+                  regularGunsBySeason
+                )
               }
               pendingBackup={pendingBackup}
               backupError={backupError}
@@ -1153,6 +1256,7 @@ export default function App() {
         <SeasonSummaryPrintSheet
           report={seasonPrintReport}
           appearance={summaryAppearance}
+          regularGuns={currentSeasonRegularGuns}
         />
       ) : (
         <PrintDeck
