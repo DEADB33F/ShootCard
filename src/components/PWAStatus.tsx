@@ -46,7 +46,7 @@ export const PWAInstallButton: React.FC = () => {
             <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl">
               <div className="flex items-start justify-between gap-4">
                 <h3 id="ios-install-title" className="text-base font-semibold text-zinc-900">
-                  Install GameCard
+                  Install GameBook App
                 </h3>
                 <button
                   type="button"

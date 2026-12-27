@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, BookmarkPlus, RefreshCw, X } from 'lucide-react';
-import type { SavedTemplate } from '../types/card';
-import { computeBagMetrics, getTemplateSeason } from '../utils/cardLogic';
+import type { ShootDayRecord } from '../types/gamebook';
+import { computeBagMetrics, getRecordSeasonLabel } from '../utils/gamebookLogic';
 
 interface DuplicateDateModalProps {
   isOpen: boolean;
   dateLabel: string;
-  matches: SavedTemplate[];
+  matches: ShootDayRecord[];
   onCancel: () => void;
   onOverwrite: (targetId: string) => void;
   onAddExtra: () => void;
@@ -79,17 +79,17 @@ export const DuplicateDateModal: React.FC<DuplicateDateModalProps> = ({
           </p>
 
           <div className="max-h-48 divide-y divide-zinc-200 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50">
-            {matches.map((tpl) => {
+            {matches.map((rec) => {
               const bag = computeBagMetrics(
-                tpl.draft.quarryItems,
-                tpl.draft.shotCount,
-                tpl.draft.showShotAverage
+                rec.draft.quarryItems,
+                rec.draft.shotCount,
+                rec.draft.showShotAverage
               );
-              const season = getTemplateSeason(tpl);
-              const selected = tpl.id === targetId;
+              const season = getRecordSeasonLabel(rec);
+              const selected = rec.id === targetId;
               return (
                 <label
-                  key={tpl.id}
+                  key={rec.id}
                   className={`flex cursor-pointer items-center gap-3 px-3.5 py-2.5 text-xs ${
                     selected ? 'bg-amber-50/70' : 'bg-white'
                   }`}
@@ -99,16 +99,16 @@ export const DuplicateDateModal: React.FC<DuplicateDateModalProps> = ({
                       type="radio"
                       name="duplicate-overwrite-target"
                       checked={selected}
-                      onChange={() => setSelectedOverwriteId(tpl.id)}
+                      onChange={() => setSelectedOverwriteId(rec.id)}
                       className="h-4 w-4 border-zinc-300 text-blue-700 focus:ring-blue-700"
                     />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold text-zinc-900">
-                      {tpl.draft.eventTitle.trim() || tpl.name}
+                      {rec.draft.dayDetails.trim() || season}
                     </div>
                     <div className="text-zinc-500">
-                      Bag {bag.totalBag} · {season} · {tpl.draft.eventDate.trim() || tpl.updatedAt}
+                      Bag {bag.totalBag} · {season} · {rec.draft.shootDate.trim() || rec.updatedAt}
                     </div>
                   </div>
                 </label>

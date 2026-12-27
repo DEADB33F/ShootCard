@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import type { CardDraft } from '../types/card';
-import { getWatermarkFilter, getWatermarkMaskStyle } from '../utils/cardLogic';
+import type { ShootDayDraft } from '../types/gamebook';
+import { getWatermarkFilter, getWatermarkMaskStyle } from '../utils/gamebookLogic';
 import { idbSet, loadWithMigration, STORAGE_KEYS } from '../utils/storage';
 import {
   CustomLibraryGrid,
@@ -59,8 +59,8 @@ function loadUiState(): WatermarkUiState {
 }
 
 interface WatermarkControlsProps {
-  draft: CardDraft;
-  onChange: (updater: (prev: CardDraft) => CardDraft) => void;
+  draft: ShootDayDraft;
+  onChange: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
 }
 
 export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onChange }) => {

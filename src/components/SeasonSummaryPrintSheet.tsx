@@ -1,10 +1,10 @@
 import React from 'react';
-import type { SeasonSummaryAppearance, SeasonSummaryReport } from '../types/card';
+import type { SeasonSummaryAppearance, SeasonSummaryReport } from '../types/gamebook';
 import {
   formatReturnPercent,
   getWatermarkFilter,
   getWatermarkMaskStyle,
-} from '../utils/cardLogic';
+} from '../utils/gamebookLogic';
 import { SeasonBagChart } from './SeasonBagChart';
 
 interface SeasonSummaryPrintSheetProps {
@@ -27,13 +27,10 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
   const headerImage = appearance?.headerImageDataUrl ?? null;
   const watermarkImage = appearance?.watermarkDataUrl ?? null;
   const defaultHeaderTitle = report.seasonLabel
-    ? report.seasonLabel === 'All Seasons'
-      ? 'Shoot Summary — All Seasons'
-      : `Season Summary — ${report.seasonLabel}`
+    ? `${report.seasonLabel} — Season Summary`
     : 'Season Summary';
   const resolvedHeaderTitle = appearance?.headerTitle?.trim() || defaultHeaderTitle;
-  const showShootColumn =
-    new Set(report.days.map((d) => d.title.trim().toLowerCase())).size > 1;
+  const showDetailsColumn = report.days.some((d) => d.dayDetails.trim().length > 0);
 
   return (
     <div className="print-only-container season-print-sheet bg-white text-zinc-900" aria-hidden="true">
@@ -117,7 +114,6 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           </h1>
         </header>
 
-        {/* Key Metrics */}
         <div
           style={{
             display: 'grid',
@@ -183,7 +179,6 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           </div>
         )}
 
-        {/* Daily Bag Trend Chart */}
         {report.days.length > 0 && (
           <div style={{ marginBottom: '18px', breakInside: 'avoid' }}>
             <h2 style={{ fontSize: '12.5px', fontWeight: 700, margin: '0 0 6px' }}>
@@ -193,7 +188,6 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           </div>
         )}
 
-        {/* Quarry Totals */}
         <div style={{ marginBottom: '20px', breakInside: 'avoid' }}>
           <table
             style={{
@@ -258,12 +252,11 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           </table>
         </div>
 
-        {/* Shoot Days Ledger */}
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #18181B', textAlign: 'left' }}>
               <th style={{ padding: '6px 4px' }}>Date</th>
-              {showShootColumn && <th style={{ padding: '6px 4px' }}>Shoot</th>}
+              {showDetailsColumn && <th style={{ padding: '6px 4px' }}>Details</th>}
               <th style={{ padding: '6px 4px' }}>Bag Breakdown</th>
               <th style={{ padding: '6px 4px', textAlign: 'right' }}>Bag</th>
               <th style={{ padding: '6px 4px', textAlign: 'right' }}>Shots / Avg</th>
@@ -272,23 +265,15 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           <tbody>
             {report.days.map((day) => (
               <tr key={day.id} style={{ borderBottom: '1px solid #E4E4E7', verticalAlign: 'top' }}>
-                <td style={{ padding: '6px 4px', whiteSpace: 'nowrap' }}>
-                  {report.seasonLabel === 'All Seasons' ? `${day.season} · ` : ''}
-                  {day.date}
-                </td>
-                {showShootColumn && (
+                <td style={{ padding: '6px 4px', whiteSpace: 'nowrap' }}>{day.shootDate}</td>
+                {showDetailsColumn && (
                   <td style={{ padding: '6px 4px' }}>
-                    <div style={{ fontWeight: 600 }}>{day.title}</div>
-                    {day.notes && (
-                      <div style={{ fontSize: '9.5px', color: '#52525B', marginTop: '2px' }}>
-                        {day.notes}
-                      </div>
-                    )}
+                    <div style={{ fontWeight: 600 }}>{day.dayDetails || '—'}</div>
                   </td>
                 )}
                 <td style={{ padding: '6px 4px', color: '#3F3F46' }}>
                   <div>{day.quarrySummary || '—'}</div>
-                  {!showShootColumn && day.notes && (
+                  {day.notes && (
                     <div style={{ fontSize: '9.5px', color: '#52525B', marginTop: '2px' }}>
                       {day.notes}
                     </div>

@@ -1,34 +1,34 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CardDraft, GeneratedCardCopy, PaperSpec } from '../types/card';
+import type { GeneratedShootCard, PaperSpec, ShootDayDraft } from '../types/gamebook';
 import {
   computeAutoFitNamesLayout,
   computeBagMetrics,
   getWatermarkFilter,
   getWatermarkMaskStyle,
-} from '../utils/cardLogic';
+} from '../utils/gamebookLogic';
 
 interface CardSheetProps {
-  draft: CardDraft;
+  draft: ShootDayDraft;
+  seasonLabel: string;
   spec: PaperSpec;
-  copy: GeneratedCardCopy;
-  totalCopies: number;
+  card: GeneratedShootCard;
   isPrint?: boolean;
 }
 
 export const CardSheet: React.FC<CardSheetProps> = ({
   draft,
+  seasonLabel,
   spec,
-  copy,
-  totalCopies,
+  card,
   isPrint = false,
 }) => {
   const scaleFactor = spec.panelHeightMm / 105;
-  const hasNames = copy.orderedNames.length > 0;
-  const hasRightHeader = (draft.rightHeader ?? '').trim().length > 0;
+  const hasNames = card.orderedNames.length > 0;
+  const hasGunsHeader = (draft.gunsHeader ?? '').trim().length > 0;
 
   const baseMetrics = useMemo(
-    () => computeAutoFitNamesLayout(copy.orderedNames, spec, hasRightHeader),
-    [copy.orderedNames, spec, hasRightHeader]
+    () => computeAutoFitNamesLayout(card.orderedNames, spec, hasGunsHeader),
+    [card.orderedNames, spec, hasGunsHeader]
   );
 
   const bagMetrics = useMemo(
@@ -36,29 +36,27 @@ export const CardSheet: React.FC<CardSheetProps> = ({
     [draft.quarryItems, draft.shotCount, draft.showShotAverage]
   );
 
-  // Fine-grained DOM safety shrink for right names list
   const rightListRef = useRef<HTMLDivElement | null>(null);
   const [overflowScale, setOverflowScale] = useState(1);
 
-  // Fine-grained DOM safety shrink for left panel: shrink Notes first so quarry stays prominent
   const leftPanelRef = useRef<HTMLElement | null>(null);
   const [notesScale, setNotesScale] = useState(1);
   const [leftScale, setLeftScale] = useState(1);
 
-  const hasNotes = (draft.leftNotes ?? '').trim().length > 0;
+  const hasNotes = (draft.dayNotes ?? '').trim().length > 0;
 
   useLayoutEffect(() => {
     setOverflowScale(1);
-  }, [copy.orderedNames, spec.id, draft.fontStyle, draft.rightHeader, draft.highlightTopName]);
+  }, [card.orderedNames, spec.id, draft.fontStyle, draft.gunsHeader, draft.highlightTopName]);
 
   useLayoutEffect(() => {
     setNotesScale(1);
     setLeftScale(1);
   }, [
-    draft.eventTitle,
-    draft.eventDate,
-    draft.locationOrHost,
-    draft.leftNotes,
+    seasonLabel,
+    draft.shootDate,
+    draft.dayDetails,
+    draft.dayNotes,
     draft.quarryItems,
     draft.shotCount,
     draft.showShotAverage,
@@ -72,26 +70,23 @@ export const CardSheet: React.FC<CardSheetProps> = ({
     if (el.scrollHeight > el.clientHeight + 1 && overflowScale > 0.68) {
       setOverflowScale((prev) => +(prev - 0.04).toFixed(2));
     }
-  }, [overflowScale, copy.orderedNames, spec.id]);
+  }, [overflowScale, card.orderedNames, spec.id]);
 
   useLayoutEffect(() => {
     const el = leftPanelRef.current;
     if (!el) return;
     if (el.scrollHeight <= el.clientHeight + 1) return;
 
-    // Stage 1: shrink Notes first before reducing the quarry list size
     if (hasNotes && notesScale > 0.62) {
       setNotesScale((prev) => Math.max(0.62, +(prev - 0.04).toFixed(2)));
       return;
     }
 
-    // Stage 2: only shrink the rest of the left panel if it still overflows
     if (leftScale > 0.68) {
       setLeftScale((prev) => Math.max(0.68, +(prev - 0.04).toFixed(2)));
     }
-  }, [notesScale, leftScale, hasNotes, draft.leftNotes, draft.quarryItems, spec.id]);
+  }, [notesScale, leftScale, hasNotes, draft.dayNotes, draft.quarryItems, spec.id]);
 
-  // Adjust left-panel quarry density slightly when many items are present
   const visibleCount = bagMetrics.visibleItems.length;
   const quarryDensity =
     (visibleCount > 7 ? 0.82 : visibleCount > 5 ? 0.9 : 1) * leftScale;
@@ -104,10 +99,8 @@ export const CardSheet: React.FC<CardSheetProps> = ({
   const effectiveTopMm = +(baseMetrics.topNameSizeMm * overflowScale).toFixed(2);
   const effectiveGapMm = +(baseMetrics.rowGapMm * overflowScale).toFixed(2);
 
-  const showCrease = isPrint ? draft.showFoldGuideInPrint : draft.showFoldGuideOnPreview;
-
-  const topName = copy.orderedNames[0] ?? '';
-  const remainingNames = copy.orderedNames.slice(1);
+  const topName = card.orderedNames[0] ?? '';
+  const remainingNames = card.orderedNames.slice(1);
 
   const rightWatermarkSrc = draft.useSameWatermarkOnBoth
     ? draft.leftWatermarkDataUrl
@@ -127,8 +120,8 @@ export const CardSheet: React.FC<CardSheetProps> = ({
         overflow: 'hidden',
       }}
     >
-      {/* Center pre-scored fold line guide */}
-      {showCrease && (
+      {/* Unified center fold line guide (applies to both preview and print) */}
+      {draft.showFoldLine && (
         <div
           aria-hidden="true"
           style={{
@@ -145,7 +138,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
         />
       )}
 
-      {/* LEFT INSIDE PANEL: Quarry Bag, Total, Optional Shots/Average & Unboxed Notes */}
+      {/* LEFT INSIDE PANEL: Date, Shoot/Season, Quarry Bag, Total, Shots/Average & Notes */}
       <section
         ref={leftPanelRef}
         style={{
@@ -193,7 +186,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
 
         <div style={{ minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative', zIndex: 2 }}>
           <header style={{ marginBottom: `${2.0 * scaleFactor * leftScale}mm`, flexShrink: 0 }}>
-            {draft.eventDate.trim() && (
+            {draft.shootDate.trim() && (
               <div
                 style={{
                   fontSize: `${2.15 * scaleFactor * leftScale}mm`,
@@ -203,13 +196,13 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                   marginBottom: `${0.55 * scaleFactor * leftScale}mm`,
                 }}
               >
-                {draft.eventDate}
+                {draft.shootDate}
               </div>
             )}
             <h2
               style={{
                 fontFamily: titleFontFamily,
-                fontSize: `${4.0 * scaleFactor * leftScale}mm`,
+                fontSize: `${3.85 * scaleFactor * leftScale}mm`,
                 lineHeight: 1.15,
                 fontWeight: 600,
                 color: '#18181B',
@@ -217,9 +210,9 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 letterSpacing: '-0.015em',
               }}
             >
-              {draft.eventTitle.trim() || ''}
+              {seasonLabel.trim()}
             </h2>
-            {draft.locationOrHost.trim() && (
+            {draft.dayDetails.trim() && (
               <div
                 style={{
                   fontSize: `${2.2 * scaleFactor * leftScale}mm`,
@@ -228,7 +221,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                   marginTop: `${0.55 * scaleFactor * leftScale}mm`,
                 }}
               >
-                {draft.locationOrHost}
+                {draft.dayDetails}
               </div>
             )}
           </header>
@@ -242,7 +235,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             }}
           />
 
-          {/* Visible Quarry List (blank or zero quantities omitted) */}
           <div
             style={{
               display: 'flex',
@@ -299,7 +291,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             ))}
           </div>
 
-          {/* Bag Summary: Total + Optional Shot Count + Optional Hit Average */}
           <div
             style={{
               marginTop: `${2.1 * scaleFactor * leftScale}mm`,
@@ -403,7 +394,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           </div>
         </div>
 
-        {/* Unboxed Notes Section (scales down first if long notes would crowd the quarry list) */}
         {hasNotes && (
           <footer
             style={{
@@ -434,13 +424,13 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 wordBreak: 'break-word',
               }}
             >
-              {draft.leftNotes}
+              {draft.dayNotes}
             </div>
           </footer>
         )}
       </section>
 
-      {/* RIGHT INSIDE PANEL: Personalized Attendee Roster + Optional Watermark */}
+      {/* RIGHT INSIDE PANEL: Personalized Guns Roster + Optional Watermark */}
       <section
         style={{
           width: `${spec.panelWidthMm}mm`,
@@ -483,7 +473,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           </div>
         )}
 
-        {hasRightHeader && (
+        {hasGunsHeader && (
           <header
             style={{
               marginBottom: `${2.4 * scaleFactor}mm`,
@@ -507,7 +497,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 margin: 0,
               }}
             >
-              {draft.rightHeader}
+              {draft.gunsHeader}
             </h3>
             {hasNames && (
               <span
@@ -518,7 +508,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                {copy.orderedNames.length}
+                {card.orderedNames.length}
               </span>
             )}
           </header>
@@ -578,7 +568,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             >
               {remainingNames.map((name, idx) => (
                 <div
-                  key={`${copy.copyNumber}-${idx}-${name}`}
+                  key={`${card.copyNumber}-${idx}-${name}`}
                   style={{
                     fontSize: `${effectiveFontMm}mm`,
                     lineHeight: baseMetrics.lineHeight,
@@ -591,24 +581,6 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {draft.showCopyNumber && hasNames && (
-          <div
-            style={{
-              flexShrink: 0,
-              marginTop: `${1.2 * scaleFactor}mm`,
-              textAlign: 'right',
-              fontFamily: 'var(--font-mono)',
-              fontSize: `${1.85 * scaleFactor}mm`,
-              color: '#A1A1AA',
-              fontVariantNumeric: 'tabular-nums',
-              position: 'relative',
-              zIndex: 2,
-            }}
-          >
-            {copy.copyNumber} / {totalCopies}
           </div>
         )}
       </section>

@@ -1,63 +1,61 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   BarChart3,
   BookmarkPlus,
   Check,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  Eye,
-  Pencil,
+  Download,
+  Plus,
   Printer,
-  RotateCcw,
-  Shuffle,
-  SlidersHorizontal,
-  Trash2,
-  Users,
+  Settings,
 } from 'lucide-react';
-import { CloudBackupSection } from './components/CloudBackupSection';
 import { DuplicateDateModal } from './components/DuplicateDateModal';
-import { NamesEditor } from './components/NamesEditor';
-import { PrintConfirmModal } from './components/PrintConfirmModal';
+import { LogDayTab } from './components/LogDayTab';
+import { OfflineIndicator } from './components/PWAStatus';
 import { PrintDeck } from './components/PrintDeck';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAStatus';
-import { QuarryEditor } from './components/QuarryEditor';
-import { ScaledCardPreview } from './components/ScaledCardPreview';
-import { SeasonSummaryModal } from './components/SeasonSummaryModal';
 import { SeasonSummaryPrintSheet } from './components/SeasonSummaryPrintSheet';
-import { WatermarkControls } from './components/WatermarkControls';
+import { SeasonSummaryTab } from './components/SeasonSummaryTab';
+import { SettingsTab } from './components/SettingsTab';
+import { ShootCardsTab } from './components/ShootCardsTab';
 import type {
-  CardDraft,
-  CardFontStyle,
-  PaperPresetId,
+  AppDefaults,
   PrintSelectionMode,
   ReleasedBySeasonMap,
   ReleasedQuarryEntry,
-  SavedTemplate,
   SeasonSummaryAppearance,
   SeasonSummaryReport,
-} from './types/card';
+  ShootDayDraft,
+  ShootDayRecord,
+  WorkspaceTab,
+} from './types/gamebook';
 import {
-  checkDateWithinTwoDays,
-  computeBagMetrics,
-  DEFAULT_CARD_DRAFT,
+  buildSeasonSummary,
+  collectKnownGunNames,
+  createBlankShootDayDraft,
+  DEFAULT_APP_DEFAULTS,
   DEFAULT_SEASON_SUMMARY_APPEARANCE,
+  DEFAULT_SHOOT_DAY_DRAFT,
   findSavedDaysWithMatchingDate,
-  formatTodayShootDate,
-  generatePersonalizedDeck,
+  generatePersonalizedCards,
   getCurrentSeason,
-  getTemplateSeason,
-  inferSeasonFromDate,
+  getRecordSeasonLabel,
   listAvailableSeasons,
   PAPER_SPECS,
-  parseNamesList,
+  parseGunsList,
+  renameSeasonInRecords,
+  renameSeasonInReleasedMap,
   resolvePrintPages,
+  sanitizeAppDefaults,
   sanitizeSeasonAppearance,
-} from './utils/cardLogic';
+  sanitizeShootDayDraft,
+  sanitizeShootDayRecords,
+  sortShootDaysChronologically,
+} from './utils/gamebookLogic';
 import {
   buildBackupPayload,
-  type GameCardBackupPayload,
+  type GameBookBackupPayload,
   idbDelete,
   idbSet,
   loadWithMigration,
@@ -66,134 +64,47 @@ import {
   STORAGE_KEYS,
 } from './utils/storage';
 
-const ALL_SEASONS = '__all__';
-
-type StudioTab = 'bag' | 'guns' | 'setup';
-type MobileView = 'bag' | 'guns' | 'preview' | 'settings';
-
-function normalizePaperPreset(raw: unknown): PaperPresetId {
-  if (raw === 'a6' || raw === 'a6_flat') return 'a6';
-  if (raw === 'a5' || raw === 'a5_folded_a6') return 'a5';
-  return DEFAULT_CARD_DRAFT.paperPreset;
-}
-
-function sanitizeDraft(rawDraft: Partial<CardDraft>): CardDraft {
-  return {
-    ...DEFAULT_CARD_DRAFT,
-    ...rawDraft,
-    eventTitle:
-      typeof rawDraft.eventTitle === 'string'
-        ? rawDraft.eventTitle
-        : DEFAULT_CARD_DRAFT.eventTitle,
-    eventDate:
-      typeof rawDraft.eventDate === 'string'
-        ? rawDraft.eventDate
-        : DEFAULT_CARD_DRAFT.eventDate,
-    locationOrHost:
-      typeof rawDraft.locationOrHost === 'string'
-        ? rawDraft.locationOrHost
-        : DEFAULT_CARD_DRAFT.locationOrHost,
-    leftNotes:
-      typeof rawDraft.leftNotes === 'string'
-        ? rawDraft.leftNotes
-        : DEFAULT_CARD_DRAFT.leftNotes,
-    rightHeader:
-      typeof rawDraft.rightHeader === 'string'
-        ? rawDraft.rightHeader
-        : DEFAULT_CARD_DRAFT.rightHeader,
-    namesRaw:
-      typeof rawDraft.namesRaw === 'string'
-        ? rawDraft.namesRaw
-        : DEFAULT_CARD_DRAFT.namesRaw,
-    paperPreset: normalizePaperPreset(rawDraft.paperPreset),
-    quarryItems: Array.isArray(rawDraft.quarryItems)
-      ? rawDraft.quarryItems
-      : DEFAULT_CARD_DRAFT.quarryItems,
-    shotCount:
-      typeof rawDraft.shotCount === 'string'
-        ? rawDraft.shotCount
-        : DEFAULT_CARD_DRAFT.shotCount,
-    showShotAverage:
-      typeof rawDraft.showShotAverage === 'boolean'
-        ? rawDraft.showShotAverage
-        : DEFAULT_CARD_DRAFT.showShotAverage,
-    leftWatermarkDataUrl:
-      typeof rawDraft.leftWatermarkDataUrl === 'string'
-        ? rawDraft.leftWatermarkDataUrl
-        : null,
-    leftWatermarkOpacity:
-      typeof rawDraft.leftWatermarkOpacity === 'number'
-        ? rawDraft.leftWatermarkOpacity
-        : DEFAULT_CARD_DRAFT.leftWatermarkOpacity,
-    leftWatermarkFade:
-      typeof rawDraft.leftWatermarkFade === 'number' && Number.isFinite(rawDraft.leftWatermarkFade)
-        ? Math.max(0, Math.min(100, rawDraft.leftWatermarkFade))
-        : DEFAULT_CARD_DRAFT.leftWatermarkFade,
-    leftWatermarkTone:
-      rawDraft.leftWatermarkTone === 'bw' || rawDraft.leftWatermarkTone === 'sepia'
-        ? rawDraft.leftWatermarkTone
-        : DEFAULT_CARD_DRAFT.leftWatermarkTone,
-    useSameWatermarkOnBoth:
-      typeof rawDraft.useSameWatermarkOnBoth === 'boolean'
-        ? rawDraft.useSameWatermarkOnBoth
-        : DEFAULT_CARD_DRAFT.useSameWatermarkOnBoth,
-    rightWatermarkDataUrl:
-      typeof rawDraft.rightWatermarkDataUrl === 'string'
-        ? rawDraft.rightWatermarkDataUrl
-        : null,
-    rightWatermarkOpacity:
-      typeof rawDraft.rightWatermarkOpacity === 'number'
-        ? rawDraft.rightWatermarkOpacity
-        : DEFAULT_CARD_DRAFT.rightWatermarkOpacity,
-    rightWatermarkFade:
-      typeof rawDraft.rightWatermarkFade === 'number' && Number.isFinite(rawDraft.rightWatermarkFade)
-        ? Math.max(0, Math.min(100, rawDraft.rightWatermarkFade))
-        : DEFAULT_CARD_DRAFT.rightWatermarkFade,
-    rightWatermarkTone:
-      rawDraft.rightWatermarkTone === 'bw' || rawDraft.rightWatermarkTone === 'sepia'
-        ? rawDraft.rightWatermarkTone
-        : DEFAULT_CARD_DRAFT.rightWatermarkTone,
-  };
-}
-
-function loadInitialDraft(): CardDraft {
+function loadInitialActiveSeason(initialDays: ShootDayRecord[]): string {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.DRAFT);
-    if (!raw) return DEFAULT_CARD_DRAFT;
-    const parsed = JSON.parse(raw) as Partial<CardDraft>;
-    if (!Array.isArray(parsed.quarryItems)) {
-      return DEFAULT_CARD_DRAFT;
-    }
-    return sanitizeDraft(parsed);
+    const saved = localStorage.getItem(STORAGE_KEYS.ACTIVE_SEASON);
+    if (saved && saved.trim()) return saved.trim();
   } catch {
-    return DEFAULT_CARD_DRAFT;
+    // Ignore storage read errors
+  }
+  const seasons = listAvailableSeasons(initialDays);
+  if (seasons.length > 0) return seasons[0];
+  return getCurrentSeason();
+}
+
+function loadInitialDraft(): ShootDayDraft {
+  try {
+    const raw =
+      localStorage.getItem(STORAGE_KEYS.DRAFT) ??
+      localStorage.getItem('cardpress_current_draft_v1');
+    if (!raw) return DEFAULT_SHOOT_DAY_DRAFT;
+    return sanitizeShootDayDraft(JSON.parse(raw));
+  } catch {
+    return DEFAULT_SHOOT_DAY_DRAFT;
   }
 }
 
-function sanitizeTemplates(input: unknown): SavedTemplate[] {
-  if (!Array.isArray(input)) return [];
-  return (input as SavedTemplate[])
-    .filter((t) => t && t.draft && Array.isArray(t.draft.quarryItems))
-    .map((t) => ({
-      ...t,
-      season: typeof t.season === 'string' && t.season.trim() ? t.season.trim() : undefined,
-      draft: sanitizeDraft(t.draft),
-    }));
-}
-
-function loadSavedTemplates(): SavedTemplate[] {
+function loadInitialShootDays(): ShootDayRecord[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.TEMPLATES);
+    const raw =
+      localStorage.getItem(STORAGE_KEYS.SHOOT_DAYS) ??
+      localStorage.getItem('cardpress_saved_templates_v1');
     if (!raw) return [];
-    return sanitizeTemplates(JSON.parse(raw));
+    return sanitizeShootDayRecords(JSON.parse(raw));
   } catch {
     return [];
   }
 }
 
-function loadInitialEditingId(): string | null {
+function loadInitialEditingDayId(): string | null {
   try {
-    const id = localStorage.getItem(STORAGE_KEYS.EDITING_ID);
+    const id =
+      localStorage.getItem(STORAGE_KEYS.EDITING_ID) ??
+      localStorage.getItem('cardpress_editing_saved_id_v1');
     return id && id.trim().length > 0 ? id : null;
   } catch {
     return null;
@@ -201,93 +112,99 @@ function loadInitialEditingId(): string | null {
 }
 
 export default function App() {
-  const [draft, setDraft] = useState<CardDraft>(loadInitialDraft);
-  const [savedTemplates, setSavedTemplates] = useState<SavedTemplate[]>(loadSavedTemplates);
-  const [editingSavedDayId, setEditingSavedDayId] = useState<string | null>(loadInitialEditingId);
-  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [shootDays, setShootDays] = useState<ShootDayRecord[]>(loadInitialShootDays);
+  const [draft, setDraft] = useState<ShootDayDraft>(loadInitialDraft);
+  const [editingDayId, setEditingDayId] = useState<string | null>(loadInitialEditingDayId);
+  const [activeSeasonLabel, setActiveSeasonLabel] = useState<string>(() =>
+    loadInitialActiveSeason(loadInitialShootDays())
+  );
+  const [seasonInputText, setSeasonInputText] = useState<string>(activeSeasonLabel);
 
-  const [desktopTab, setDesktopTab] = useState<StudioTab>('bag');
-  const [mobileView, setMobileView] = useState<MobileView>('bag');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('log');
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
   const [shuffleSeed, setShuffleSeed] = useState<number>(() => Math.floor(Date.now() % 1000000));
   const [previewIndex, setPreviewIndex] = useState<number>(0);
 
-  // Print confirmation & page selection state (defaults to 'all')
-  const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+  // Inline card print selection state
   const [printMode, setPrintMode] = useState<PrintSelectionMode>('all');
   const [singlePage, setSinglePage] = useState<number>(1);
   const [rangeText, setRangeText] = useState<string>('1-4');
   const [blankCopyCount, setBlankCopyCount] = useState<number>(1);
 
-  // Season summary, season filtering & print mode switching
-  const [isSeasonModalOpen, setIsSeasonModalOpen] = useState<boolean>(false);
+  // Season summary & print state
+  const [excludedDayIds, setExcludedDayIds] = useState<Set<string>>(() => new Set());
   const [seasonPrintReport, setSeasonPrintReport] = useState<SeasonSummaryReport | null>(null);
-  const [draftSeasonOverride, setDraftSeasonOverride] = useState<string>('');
-  const [editingSeasonDraft, setEditingSeasonDraft] = useState<string>('');
-  const [duplicateMatches, setDuplicateMatches] = useState<SavedTemplate[]>([]);
-  const [selectedSeasonFilter, setSelectedSeasonFilter] = useState<string>(() => {
-    const initialTemplates = loadSavedTemplates();
-    const current = getCurrentSeason();
-    if (initialTemplates.some((t) => getTemplateSeason(t) === current)) return current;
-    const seasons = listAvailableSeasons(initialTemplates);
-    return seasons[0] ?? current;
-  });
-
   const [releasedBySeason, setReleasedBySeason] = useState<ReleasedBySeasonMap>({});
-  const [seasonAppearance, setSeasonAppearance] = useState<SeasonSummaryAppearance>(
+  const [summaryAppearance, setSummaryAppearance] = useState<SeasonSummaryAppearance>(
     DEFAULT_SEASON_SUMMARY_APPEARANCE
   );
 
-  const [pendingBackup, setPendingBackup] = useState<GameCardBackupPayload | null>(null);
+  // App defaults & backup state
+  const [appDefaults, setAppDefaults] = useState<AppDefaults>(DEFAULT_APP_DEFAULTS);
+  const [duplicateMatches, setDuplicateMatches] = useState<ShootDayRecord[]>([]);
+  const [pendingBackup, setPendingBackup] = useState<GameBookBackupPayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
-  const backupInputRef = useRef<HTMLInputElement | null>(null);
-  const storageReadyRef = useRef<boolean>(false);
 
-  // Hydrate & automatically migrate legacy localStorage data into IndexedDB once on mount
+  const storageReadyRef = React.useRef<boolean>(false);
+
+  // Keep the visible season text input synced when activeSeasonLabel changes externally
+  useEffect(() => {
+    setSeasonInputText(activeSeasonLabel);
+  }, [activeSeasonLabel]);
+
+  // Hydrate & automatically migrate legacy GameCard/cardpress data into GameBook IndexedDB
   useEffect(() => {
     let active = true;
     void (async () => {
       const [
         migratedDraft,
-        migratedTemplates,
+        migratedDays,
         migratedEditingId,
+        migratedActiveSeason,
         migratedReleased,
-        migratedSeasonAppearance,
+        migratedSummaryAppearance,
+        migratedDefaults,
       ] = await Promise.all([
-        loadWithMigration<Partial<CardDraft>>(STORAGE_KEYS.DRAFT),
-        loadWithMigration<SavedTemplate[]>(STORAGE_KEYS.TEMPLATES),
+        loadWithMigration<unknown>(STORAGE_KEYS.DRAFT),
+        loadWithMigration<unknown>(STORAGE_KEYS.SHOOT_DAYS),
         loadWithMigration<string>(STORAGE_KEYS.EDITING_ID, (raw) => raw.trim() || undefined),
-        loadWithMigration<ReleasedBySeasonMap>(STORAGE_KEYS.RELEASED_BIRDS),
-        loadWithMigration<SeasonSummaryAppearance>(STORAGE_KEYS.SEASON_APPEARANCE),
+        loadWithMigration<string>(STORAGE_KEYS.ACTIVE_SEASON, (raw) => raw.trim() || undefined),
+        loadWithMigration<unknown>(STORAGE_KEYS.RELEASED_BIRDS),
+        loadWithMigration<unknown>(STORAGE_KEYS.SEASON_APPEARANCE),
+        loadWithMigration<unknown>(STORAGE_KEYS.APP_DEFAULTS),
       ]);
       if (!active) return;
 
-      if (migratedDraft && Array.isArray(migratedDraft.quarryItems)) {
-        setDraft(sanitizeDraft(migratedDraft));
+      let loadedDays: ShootDayRecord[] = [];
+      if (migratedDays !== undefined) {
+        loadedDays = sanitizeShootDayRecords(migratedDays);
+        setShootDays(loadedDays);
       }
-      if (migratedTemplates !== undefined) {
-        const sanitized = sanitizeTemplates(migratedTemplates);
-        setSavedTemplates(sanitized);
-        const current = getCurrentSeason();
-        if (sanitized.some((t) => getTemplateSeason(t) === current)) {
-          setSelectedSeasonFilter(current);
-        } else {
-          const seasons = listAvailableSeasons(sanitized);
-          if (seasons[0]) setSelectedSeasonFilter(seasons[0]);
-        }
+      if (migratedDraft !== undefined) {
+        setDraft(sanitizeShootDayDraft(migratedDraft));
       }
       if (migratedEditingId !== undefined) {
-        setEditingSavedDayId(
+        setEditingDayId(
           typeof migratedEditingId === 'string' && migratedEditingId.trim().length > 0
             ? migratedEditingId
             : null
         );
       }
+      if (migratedActiveSeason && migratedActiveSeason.trim()) {
+        setActiveSeasonLabel(migratedActiveSeason.trim());
+      } else if (loadedDays.length > 0) {
+        const seasons = listAvailableSeasons(loadedDays);
+        if (seasons[0]) setActiveSeasonLabel(seasons[0]);
+      }
       if (migratedReleased !== undefined) {
         setReleasedBySeason(sanitizeReleasedBySeason(migratedReleased));
       }
-      if (migratedSeasonAppearance !== undefined) {
-        setSeasonAppearance(sanitizeSeasonAppearance(migratedSeasonAppearance));
+      if (migratedSummaryAppearance !== undefined) {
+        setSummaryAppearance(sanitizeSeasonAppearance(migratedSummaryAppearance));
+      }
+      if (migratedDefaults !== undefined) {
+        setAppDefaults(sanitizeAppDefaults(migratedDefaults));
       }
 
       storageReadyRef.current = true;
@@ -297,7 +214,7 @@ export default function App() {
     };
   }, []);
 
-  // Persist last-used draft to IndexedDB whenever any field changes
+  // Persist workspace state to IndexedDB
   useEffect(() => {
     if (!storageReadyRef.current) return;
     void idbSet(STORAGE_KEYS.DRAFT, draft);
@@ -305,17 +222,22 @@ export default function App() {
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
-    void idbSet(STORAGE_KEYS.TEMPLATES, savedTemplates);
-  }, [savedTemplates]);
+    void idbSet(STORAGE_KEYS.SHOOT_DAYS, shootDays);
+  }, [shootDays]);
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
-    if (editingSavedDayId) {
-      void idbSet(STORAGE_KEYS.EDITING_ID, editingSavedDayId);
+    if (editingDayId) {
+      void idbSet(STORAGE_KEYS.EDITING_ID, editingDayId);
     } else {
       void idbDelete(STORAGE_KEYS.EDITING_ID);
     }
-  }, [editingSavedDayId]);
+  }, [editingDayId]);
+
+  useEffect(() => {
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.ACTIVE_SEASON, activeSeasonLabel);
+  }, [activeSeasonLabel]);
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
@@ -324,124 +246,54 @@ export default function App() {
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
-    void idbSet(STORAGE_KEYS.SEASON_APPEARANCE, seasonAppearance);
-  }, [seasonAppearance]);
-
-  const handleChangeReleasedForSeason = (season: string, entries: ReleasedQuarryEntry[]) => {
-    setReleasedBySeason((prev) => ({
-      ...prev,
-      [season]: entries,
-    }));
-  };
+    void idbSet(STORAGE_KEYS.SEASON_APPEARANCE, summaryAppearance);
+  }, [summaryAppearance]);
 
   useEffect(() => {
-    const handleAfterPrint = () => {
-      setSeasonPrintReport(null);
-    };
+    if (!storageReadyRef.current) return;
+    void idbSet(STORAGE_KEYS.APP_DEFAULTS, appDefaults);
+  }, [appDefaults]);
+
+  useEffect(() => {
+    const handleAfterPrint = () => setSeasonPrintReport(null);
     window.addEventListener('afterprint', handleAfterPrint);
     return () => window.removeEventListener('afterprint', handleAfterPrint);
   }, []);
 
   useEffect(() => {
     if (!saveNotice) return;
-    const timer = window.setTimeout(() => setSaveNotice(null), 2600);
+    const timer = window.setTimeout(() => setSaveNotice(null), 2800);
     return () => window.clearTimeout(timer);
   }, [saveNotice]);
 
-  const parsedNames = useMemo(() => parseNamesList(draft.namesRaw), [draft.namesRaw]);
+  // Derived collections
+  const availableSeasons = useMemo(
+    () => listAvailableSeasons(shootDays, [activeSeasonLabel]),
+    [shootDays, activeSeasonLabel]
+  );
+
+  const seasonDays = useMemo(() => {
+    const matching = shootDays.filter(
+      (day) => getRecordSeasonLabel(day) === activeSeasonLabel
+    );
+    return sortShootDaysChronologically(matching);
+  }, [shootDays, activeSeasonLabel]);
+
+  const activeSeasonIndex = availableSeasons.indexOf(activeSeasonLabel);
+
+  const knownGunNames = useMemo(() => collectKnownGunNames(shootDays), [shootDays]);
+  const parsedGuns = useMemo(() => parseGunsList(draft.gunsListRaw), [draft.gunsListRaw]);
   const spec = PAPER_SPECS[draft.paperPreset];
 
-  const deck = useMemo(
-    () => generatePersonalizedDeck(parsedNames, shuffleSeed),
-    [parsedNames, shuffleSeed]
+  const cards = useMemo(
+    () => generatePersonalizedCards(parsedGuns, shuffleSeed),
+    [parsedGuns, shuffleSeed]
   );
 
-  const bagMetrics = useMemo(
-    () => computeBagMetrics(draft.quarryItems, draft.shotCount, draft.showShotAverage),
-    [draft.quarryItems, draft.shotCount, draft.showShotAverage]
-  );
-
-  const dateCheck = useMemo(
-    () => checkDateWithinTwoDays(draft.eventDate),
-    [draft.eventDate]
-  );
-
-  const availableSeasons = useMemo(
-    () => listAvailableSeasons(savedTemplates, [getCurrentSeason()]),
-    [savedTemplates]
-  );
-
-  const savedOnlySeasons = useMemo(
-    () => listAvailableSeasons(savedTemplates),
-    [savedTemplates]
-  );
-
-  const seasonCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const tpl of savedTemplates) {
-      const season = getTemplateSeason(tpl);
-      map.set(season, (map.get(season) ?? 0) + 1);
-    }
-    return map;
-  }, [savedTemplates]);
-
-  const effectiveSeasonFilter = useMemo(() => {
-    if (savedTemplates.length === 0) return ALL_SEASONS;
-    if (selectedSeasonFilter === ALL_SEASONS) return ALL_SEASONS;
-    if (seasonCounts.has(selectedSeasonFilter)) return selectedSeasonFilter;
-    const current = getCurrentSeason();
-    if (seasonCounts.has(current)) return current;
-    return savedOnlySeasons[0] ?? ALL_SEASONS;
-  }, [savedTemplates.length, selectedSeasonFilter, seasonCounts, savedOnlySeasons]);
-
-  const visibleSavedTemplates = useMemo(() => {
-    if (effectiveSeasonFilter === ALL_SEASONS) return savedTemplates;
-    return savedTemplates.filter((tpl) => getTemplateSeason(tpl) === effectiveSeasonFilter);
-  }, [savedTemplates, effectiveSeasonFilter]);
-
-  const resolvedNewDaySeason = useMemo(
-    () => draftSeasonOverride.trim() || inferSeasonFromDate(draft.eventDate),
-    [draftSeasonOverride, draft.eventDate]
-  );
-
-  const activeSavedTemplate = useMemo(
-    () => savedTemplates.find((t) => t.id === editingSavedDayId) ?? null,
-    [savedTemplates, editingSavedDayId]
-  );
-
-  useEffect(() => {
-    if (activeSavedTemplate) {
-      setEditingSeasonDraft(getTemplateSeason(activeSavedTemplate));
-    } else {
-      setEditingSeasonDraft('');
-    }
-  }, [activeSavedTemplate?.id, activeSavedTemplate?.season]);
-
-  const isDaySaved = useMemo(() => {
-    if (!activeSavedTemplate) return false;
-    return JSON.stringify(activeSavedTemplate.draft) === JSON.stringify(draft);
-  }, [activeSavedTemplate, draft]);
-
-  useEffect(() => {
-    if (editingSavedDayId && !activeSavedTemplate) {
-      setEditingSavedDayId(null);
-    }
-  }, [editingSavedDayId, activeSavedTemplate]);
-
-  useEffect(() => {
-    if (deck.length === 0) {
-      setPreviewIndex(0);
-      setSinglePage(1);
-    } else {
-      setPreviewIndex((prev) => Math.min(prev, deck.length - 1));
-      setSinglePage((prev) => Math.min(Math.max(1, prev), deck.length));
-    }
-  }, [deck.length]);
-
-  const printableDeck = useMemo(
+  const printableCards = useMemo(
     () =>
-      deck.length > 0
-        ? deck
+      cards.length > 0
+        ? cards
         : [
             {
               copyNumber: 1,
@@ -449,18 +301,18 @@ export default function App() {
               orderedNames: [],
             },
           ],
-    [deck]
+    [cards]
   );
 
-  const currentPreviewCopy = printableDeck[previewIndex] ?? printableDeck[0];
+  const previewCard = printableCards[previewIndex] ?? printableCards[0];
 
   const printResolution = useMemo(
-    () => resolvePrintPages(printMode, singlePage, rangeText, printableDeck.length),
-    [printMode, singlePage, rangeText, printableDeck.length]
+    () => resolvePrintPages(printMode, singlePage, rangeText, printableCards.length),
+    [printMode, singlePage, rangeText, printableCards.length]
   );
 
-  const copiesToPrint = useMemo(() => {
-    if (deck.length === 0) {
+  const cardsToPrint = useMemo(() => {
+    if (cards.length === 0) {
       const count = Math.max(1, Math.min(200, Math.floor(blankCopyCount) || 1));
       return Array.from({ length: count }, (_, idx) => ({
         copyNumber: idx + 1,
@@ -468,79 +320,294 @@ export default function App() {
         orderedNames: [],
       }));
     }
-    if (!printResolution.valid) return printableDeck;
-    return printResolution.pages.map((p) => printableDeck[p - 1]).filter(Boolean);
-  }, [deck.length, blankCopyCount, printResolution, printableDeck]);
+    if (!printResolution.valid) return printableCards;
+    return printResolution.pages.map((p) => printableCards[p - 1]).filter(Boolean);
+  }, [cards.length, blankCopyCount, printResolution, printableCards]);
 
-  const handleReshuffle = () => {
-    setShuffleSeed((prev) => prev + 137 + Math.floor(Math.random() * 500));
-  };
-
-  const handleOpenPrintConfirm = () => {
-    setSeasonPrintReport(null);
-    setSinglePage(deck.length > 0 ? previewIndex + 1 : 1);
-    setRangeText(`1-${Math.min(4, printableDeck.length)}`);
-    if (printableDeck.length === 1) {
-      setPrintMode('all');
+  useEffect(() => {
+    if (cards.length === 0) {
+      setPreviewIndex(0);
+      setSinglePage(1);
+    } else {
+      setPreviewIndex((prev) => Math.min(prev, cards.length - 1));
+      setSinglePage((prev) => Math.min(Math.max(1, prev), cards.length));
     }
-    setIsPrintModalOpen(true);
+  }, [cards.length]);
+
+  const activeRecord = useMemo(
+    () => shootDays.find((day) => day.id === editingDayId) ?? null,
+    [shootDays, editingDayId]
+  );
+
+  useEffect(() => {
+    if (editingDayId && !activeRecord) {
+      setEditingDayId(null);
+    }
+  }, [editingDayId, activeRecord]);
+
+  const isDaySaved = useMemo(() => {
+    if (!activeRecord) return false;
+    return (
+      activeRecord.seasonLabel === activeSeasonLabel &&
+      JSON.stringify(activeRecord.draft) === JSON.stringify(draft)
+    );
+  }, [activeRecord, activeSeasonLabel, draft]);
+
+  const currentSeasonReleasedEntries: ReleasedQuarryEntry[] = useMemo(
+    () => releasedBySeason[activeSeasonLabel] ?? [],
+    [releasedBySeason, activeSeasonLabel]
+  );
+
+  // Season descriptor commit with cascade rename across linked days & released birds
+  const commitSeasonLabelEdit = (rawValue: string) => {
+    const nextLabel = rawValue.trim();
+    const prevLabel = activeSeasonLabel.trim();
+    if (!nextLabel) {
+      setSeasonInputText(prevLabel);
+      return;
+    }
+    if (nextLabel === prevLabel) return;
+
+    const matchingCount = shootDays.filter(
+      (day) => getRecordSeasonLabel(day) === prevLabel
+    ).length;
+
+    if (matchingCount > 0 || prevLabel in releasedBySeason) {
+      setShootDays((prev) => renameSeasonInRecords(prev, prevLabel, nextLabel));
+      setReleasedBySeason((prev) => renameSeasonInReleasedMap(prev, prevLabel, nextLabel));
+      setActiveSeasonLabel(nextLabel);
+      setSaveNotice(
+        matchingCount > 0
+          ? `Renamed season across ${matchingCount} ${matchingCount === 1 ? 'day' : 'days'}`
+          : `Renamed season to "${nextLabel}"`
+      );
+      return;
+    }
+
+    setActiveSeasonLabel(nextLabel);
   };
 
-  const handleConfirmPrint = () => {
-    setSeasonPrintReport(null);
-    setIsPrintModalOpen(false);
-    window.setTimeout(() => {
-      window.print();
-    }, 120);
+  const handleCycleSeason = (direction: 'prev' | 'next') => {
+    if (availableSeasons.length <= 1) return;
+    // availableSeasons is sorted newest-first:
+    // Left arrow (<) moves to older seasons (higher index); right arrow (>) moves to newer (lower index).
+    const nextIdx =
+      direction === 'prev'
+        ? Math.min(availableSeasons.length - 1, activeSeasonIndex + 1)
+        : Math.max(0, activeSeasonIndex - 1);
+    const target = availableSeasons[nextIdx];
+    if (!target || target === activeSeasonLabel) return;
+    setActiveSeasonLabel(target);
+    const daysInTarget = sortShootDaysChronologically(
+      shootDays.filter((day) => getRecordSeasonLabel(day) === target)
+    );
+    if (daysInTarget.length > 0 && editingDayId) {
+      setDraft(sanitizeShootDayDraft(daysInTarget[daysInTarget.length - 1].draft));
+      setEditingDayId(daysInTarget[daysInTarget.length - 1].id);
+      setPreviewIndex(0);
+    }
   };
 
-  const handlePrintSeasonSummary = (report: SeasonSummaryReport) => {
-    setSeasonPrintReport(report);
-    setIsSeasonModalOpen(false);
-    window.setTimeout(() => {
-      window.print();
-    }, 140);
+  const handleStartNewSeason = () => {
+    const base = getCurrentSeason();
+    let candidate = base;
+    let suffix = 2;
+    while (availableSeasons.includes(candidate)) {
+      candidate = `${base} (${suffix})`;
+      suffix += 1;
+    }
+    setActiveSeasonLabel(candidate);
+    setDraft(createBlankShootDayDraft(appDefaults));
+    setEditingDayId(null);
+    setPreviewIndex(0);
+    setActiveTab('log');
+    setSaveNotice(`Started "${candidate}"`);
+  };
+
+  // Day CRUD handlers
+  const handleSelectSavedDay = (id: string) => {
+    const found = shootDays.find((day) => day.id === id);
+    if (!found) return;
+    setDraft(sanitizeShootDayDraft(found.draft));
+    setEditingDayId(found.id);
+    setActiveSeasonLabel(getRecordSeasonLabel(found));
+    setPreviewIndex(0);
+  };
+
+  const handleEditDayFromSummary = (id: string) => {
+    handleSelectSavedDay(id);
+    setActiveTab('log');
+  };
+
+  const handleNewBlankDay = () => {
+    setDraft(createBlankShootDayDraft(appDefaults));
+    setEditingDayId(null);
+    setPreviewIndex(0);
+    setSaveNotice('Ready for a new shoot day');
   };
 
   const performSaveNewDay = () => {
-    const label = draft.eventTitle.trim() || 'Untitled Shoot Day';
-    const season = draftSeasonOverride.trim() || inferSeasonFromDate(draft.eventDate);
-    const next: SavedTemplate = {
-      id: `tpl-${Date.now()}`,
-      name: label,
+    const season = activeSeasonLabel.trim() || getCurrentSeason();
+    const record: ShootDayRecord = {
+      id: `day-${Date.now()}`,
+      seasonLabel: season,
       updatedAt: new Date().toLocaleDateString(undefined, {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
       }),
-      season,
       draft,
     };
-    setSavedTemplates((prev) => [next, ...prev].slice(0, 5000));
-    setEditingSavedDayId(next.id);
-    if (effectiveSeasonFilter !== ALL_SEASONS && effectiveSeasonFilter !== season) {
-      setSelectedSeasonFilter(season);
-    }
-    setDraftSeasonOverride('');
+    setShootDays((prev) => [record, ...prev].slice(0, 5000));
+    setEditingDayId(record.id);
+    setActiveSeasonLabel(season);
     setDuplicateMatches([]);
-    setSaveNotice(`Saved "${label}" (${season})`);
+    setSaveNotice(`Saved to "${season}"`);
   };
 
+  const handleSaveNewDay = () => {
+    const matches = findSavedDaysWithMatchingDate(shootDays, draft.shootDate, editingDayId);
+    if (matches.length > 0) {
+      setDuplicateMatches(matches);
+      return;
+    }
+    performSaveNewDay();
+  };
+
+  const handleOverwriteDuplicateDay = (targetId: string) => {
+    const season = activeSeasonLabel.trim() || getCurrentSeason();
+    setShootDays((prev) =>
+      prev.map((day) =>
+        day.id === targetId
+          ? {
+              ...day,
+              seasonLabel: season,
+              updatedAt: new Date().toLocaleDateString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+              draft,
+            }
+          : day
+      )
+    );
+    setEditingDayId(targetId);
+    setDuplicateMatches([]);
+    setSaveNotice(`Updated existing entry (${season})`);
+  };
+
+  const handleUpdateSavedDay = () => {
+    if (!editingDayId) {
+      handleSaveNewDay();
+      return;
+    }
+    const season = activeSeasonLabel.trim() || getCurrentSeason();
+    setShootDays((prev) =>
+      prev.map((day) =>
+        day.id === editingDayId
+          ? {
+              ...day,
+              seasonLabel: season,
+              updatedAt: new Date().toLocaleDateString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+              draft,
+            }
+          : day
+      )
+    );
+    setSaveNotice('Changes saved');
+  };
+
+  const handleDeleteSavedDay = (id: string) => {
+    setShootDays((prev) => prev.filter((day) => day.id !== id));
+    setExcludedDayIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    if (editingDayId === id) {
+      setEditingDayId(null);
+    }
+    setSaveNotice('Shoot day deleted');
+  };
+
+  // Summary inclusion handlers
+  const handleToggleDayIncluded = (id: string) => {
+    setExcludedDayIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleSetAllIncluded = (includeAll: boolean) => {
+    setExcludedDayIds((prev) => {
+      const next = new Set(prev);
+      for (const day of seasonDays) {
+        if (includeAll) next.delete(day.id);
+        else next.add(day.id);
+      }
+      return next;
+    });
+  };
+
+  const handleChangeReleasedEntries = (entries: ReleasedQuarryEntry[]) => {
+    setReleasedBySeason((prev) => ({
+      ...prev,
+      [activeSeasonLabel]: entries,
+    }));
+  };
+
+  // Printing handlers
+  const handleReshuffle = () => {
+    setShuffleSeed((prev) => prev + 137 + Math.floor(Math.random() * 500));
+  };
+
+  const handlePrintCards = () => {
+    setSeasonPrintReport(null);
+    window.setTimeout(() => window.print(), 120);
+  };
+
+  const handlePrintSummary = (report: SeasonSummaryReport) => {
+    setSeasonPrintReport(report);
+    window.setTimeout(() => window.print(), 140);
+  };
+
+  const handlePrintCurrentSummaryFromHeader = () => {
+    const included = seasonDays.filter((day) => !excludedDayIds.has(day.id));
+    if (included.length === 0) return;
+    handlePrintSummary(
+      buildSeasonSummary(included, activeSeasonLabel, currentSeasonReleasedEntries)
+    );
+  };
+
+  // Backup handlers
   const handleExportBackup = () => {
     setBackupError(null);
-    const payload = buildBackupPayload(draft, savedTemplates, releasedBySeason);
+    const payload = buildBackupPayload(
+      draft,
+      shootDays,
+      releasedBySeason,
+      activeSeasonLabel
+    );
     const json = JSON.stringify(payload, null, 2);
     const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const dateStamp = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `gamecard-backup-${dateStamp}.json`;
+    a.download = `gamebook-backup-${dateStamp}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    setSaveNotice(`Exported ${savedTemplates.length} saved days`);
+    setSaveNotice(`Exported ${shootDays.length} shoot days`);
   };
 
   const handleBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -550,8 +617,7 @@ export default function App() {
     setBackupError(null);
     try {
       const text = await file.text();
-      const parsed = parseBackupJson(text);
-      setPendingBackup(parsed);
+      setPendingBackup(parseBackupJson(text));
     } catch (err) {
       setPendingBackup(null);
       setBackupError(err instanceof Error ? err.message : 'Unable to read backup file.');
@@ -560,28 +626,24 @@ export default function App() {
 
   const applyPendingBackup = (mode: 'merge' | 'replace') => {
     if (!pendingBackup) return;
-    const incoming = sanitizeTemplates(pendingBackup.savedTemplates);
+    const incoming = sanitizeShootDayRecords(pendingBackup.shootDays);
 
     if (mode === 'replace') {
-      setSavedTemplates(incoming);
-      setEditingSavedDayId(null);
+      setShootDays(incoming);
+      setEditingDayId(null);
       if (pendingBackup.currentDraft) {
-        setDraft(sanitizeDraft(pendingBackup.currentDraft));
+        setDraft(sanitizeShootDayDraft(pendingBackup.currentDraft));
       }
       if (pendingBackup.releasedBySeason) {
         setReleasedBySeason(sanitizeReleasedBySeason(pendingBackup.releasedBySeason));
       }
-      setSaveNotice(`Restored ${incoming.length} saved days`);
+      setSaveNotice(`Restored ${incoming.length} shoot days`);
     } else {
-      setSavedTemplates((prev) => {
-        const byId = new Map<string, SavedTemplate>();
-        for (const tpl of incoming) {
-          byId.set(tpl.id, tpl);
-        }
-        for (const tpl of prev) {
-          if (!byId.has(tpl.id)) {
-            byId.set(tpl.id, tpl);
-          }
+      setShootDays((prev) => {
+        const byId = new Map<string, ShootDayRecord>();
+        for (const day of incoming) byId.set(day.id, day);
+        for (const day of prev) {
+          if (!byId.has(day.id)) byId.set(day.id, day);
         }
         return Array.from(byId.values());
       });
@@ -589,508 +651,46 @@ export default function App() {
         const incomingReleased = sanitizeReleasedBySeason(pendingBackup.releasedBySeason);
         setReleasedBySeason((prev) => ({ ...incomingReleased, ...prev }));
       }
-      setSaveNotice(`Merged ${incoming.length} saved days`);
+      setSaveNotice(`Merged ${incoming.length} shoot days`);
     }
 
-    const targetSeasons = listAvailableSeasons(incoming);
-    if (targetSeasons.length > 0 && selectedSeasonFilter !== ALL_SEASONS) {
-      const current = getCurrentSeason();
-      setSelectedSeasonFilter(targetSeasons.includes(current) ? current : targetSeasons[0]);
+    if (pendingBackup.activeSeasonLabel) {
+      setActiveSeasonLabel(pendingBackup.activeSeasonLabel);
+    } else {
+      const targetSeasons = listAvailableSeasons(incoming);
+      if (targetSeasons[0]) setActiveSeasonLabel(targetSeasons[0]);
     }
     setPendingBackup(null);
     setBackupError(null);
   };
 
-  const handleSaveNewDay = () => {
-    const matches = findSavedDaysWithMatchingDate(savedTemplates, draft.eventDate);
-    if (matches.length > 0) {
-      setDuplicateMatches(matches);
-      return;
-    }
-    performSaveNewDay();
-  };
-
-  const handleOverwriteDuplicateDay = (targetId: string) => {
-    const label = draft.eventTitle.trim() || 'Untitled Shoot Day';
-    const season = draftSeasonOverride.trim() || inferSeasonFromDate(draft.eventDate);
-    setSavedTemplates((prev) =>
-      prev.map((tpl) => {
-        if (tpl.id !== targetId) return tpl;
-        return {
-          ...tpl,
-          name: label,
-          updatedAt: new Date().toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          season,
-          draft,
-        };
-      })
-    );
-    setEditingSavedDayId(targetId);
-    setEditingSeasonDraft(season);
-    if (effectiveSeasonFilter !== ALL_SEASONS && effectiveSeasonFilter !== season) {
-      setSelectedSeasonFilter(season);
-    }
-    setDraftSeasonOverride('');
-    setDuplicateMatches([]);
-    setSaveNotice(`Overwrote "${label}" (${season})`);
-  };
-
-  const handleUpdateSavedDay = () => {
-    if (!editingSavedDayId) {
-      handleSaveNewDay();
-      return;
-    }
-    const label = draft.eventTitle.trim() || 'Untitled Shoot Day';
-    const nextSeasonInput = editingSeasonDraft.trim();
-    const resolvedSeason = nextSeasonInput || inferSeasonFromDate(draft.eventDate);
-    setSavedTemplates((prev) =>
-      prev.map((tpl) => {
-        if (tpl.id !== editingSavedDayId) return tpl;
-        return {
-          ...tpl,
-          name: label,
-          updatedAt: new Date().toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          season: resolvedSeason,
-          draft,
-        };
-      })
-    );
-    setEditingSeasonDraft(resolvedSeason);
-    if (selectedSeasonFilter !== ALL_SEASONS && selectedSeasonFilter !== resolvedSeason) {
-      setSelectedSeasonFilter(resolvedSeason);
-    }
-    setSaveNotice(`Updated "${label}"`);
-  };
-
-  const commitEditingSeason = (rawValue: string) => {
-    if (!activeSavedTemplate) return;
-    const trimmed = rawValue.trim();
-    const resolved =
-      trimmed || inferSeasonFromDate(activeSavedTemplate.draft.eventDate || activeSavedTemplate.updatedAt);
-    const previous = getTemplateSeason(activeSavedTemplate);
-    setEditingSeasonDraft(resolved);
-    if (resolved === previous) return;
-    setSavedTemplates((prev) =>
-      prev.map((tpl) => (tpl.id === activeSavedTemplate.id ? { ...tpl, season: resolved } : tpl))
-    );
-    if (selectedSeasonFilter !== ALL_SEASONS) {
-      setSelectedSeasonFilter(resolved);
-    }
-    setSaveNotice(`Filed in ${resolved}`);
-  };
-
-  const handleEditSavedDayById = (id: string) => {
-    const found = savedTemplates.find((t) => t.id === id);
-    if (!found) return;
-    setDraft(sanitizeDraft(found.draft));
-    setEditingSavedDayId(found.id);
-    setDraftSeasonOverride('');
-    setPreviewIndex(0);
-    setDesktopTab('bag');
-    setMobileView('bag');
-  };
-
-  const handleDeleteTemplate = (id: string) => {
-    setSavedTemplates((prev) => prev.filter((t) => t.id !== id));
-    if (editingSavedDayId === id) {
-      setEditingSavedDayId(null);
-    }
-  };
-
-  const handleResetSample = () => {
-    setDraft(DEFAULT_CARD_DRAFT);
-    setEditingSavedDayId(null);
+  const handleResetSampleDay = () => {
+    setDraft(DEFAULT_SHOOT_DAY_DRAFT);
+    setEditingDayId(null);
     setPreviewIndex(0);
     handleReshuffle();
+    setSaveNotice('Loaded sample shoot day');
   };
 
-  const jumpToDesktopSection = (tab: StudioTab) => {
-    setDesktopTab(tab);
-    const viewMap: Record<StudioTab, MobileView> = {
-      bag: 'bag',
-      guns: 'guns',
-      setup: 'settings',
-    };
-    setMobileView(viewMap[tab]);
-  };
+  const includedSummaryCount = seasonDays.filter((d) => !excludedDayIds.has(d.id)).length;
 
-  const renderSetupPanel = () => (
-    <div className="space-y-6">
-      {/* Watermarks Section */}
-      <WatermarkControls draft={draft} onChange={setDraft} />
-
-      <div className="border-t border-zinc-200 pt-5">
-        <h3 className="text-sm font-semibold text-zinc-900">Card Stock & Dimensions</h3>
-        <p className="mt-0.5 text-xs text-zinc-500">
-          Choose the physical sheet you feed into the printer (outside is pre-printed).
-        </p>
-        <div className="mt-3 space-y-2.5">
-          {(Object.keys(PAPER_SPECS) as PaperPresetId[]).map((presetKey) => {
-            const option = PAPER_SPECS[presetKey];
-            const active = draft.paperPreset === presetKey;
-            return (
-              <button
-                key={presetKey}
-                type="button"
-                onClick={() => setDraft((prev) => ({ ...prev, paperPreset: presetKey }))}
-                className={`w-full rounded-xl border p-3.5 text-left transition-colors ${
-                  active
-                    ? 'border-blue-700 bg-blue-50/60'
-                    : 'border-zinc-200 bg-white hover:border-zinc-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-zinc-900">{option.label}</span>
-                  <span
-                    className={`font-mono text-xs tabular-nums ${
-                      active ? 'font-semibold text-blue-700' : 'text-zinc-400'
-                    }`}
-                  >
-                    {active ? 'Selected' : 'Select'}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-zinc-600">{option.description}</p>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="border-t border-zinc-200 pt-5">
-        <span className="block text-sm font-semibold text-zinc-900">Font Style</span>
-        <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-zinc-100 p-1">
-          {(
-            [
-              { id: 'editorial', label: 'Editorial Serif', fontClass: 'font-display' },
-              { id: 'clean', label: 'Modern Sans', fontClass: 'font-sans' },
-            ] as { id: CardFontStyle; label: string; fontClass: string }[]
-          ).map((styleOption) => (
-            <button
-              key={styleOption.id}
-              type="button"
-              onClick={() => setDraft((prev) => ({ ...prev, fontStyle: styleOption.id }))}
-              className={`min-h-[42px] rounded-lg px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap ${styleOption.fontClass} ${
-                draft.fontStyle === styleOption.id
-                  ? 'bg-white text-zinc-900 shadow-xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
-              }`}
-            >
-              {styleOption.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-3 border-t border-zinc-200 pt-5">
-        <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4">
-          <div>
-            <span className="block text-sm font-medium text-zinc-900">
-              Show center fold guide in preview
-            </span>
-            <span className="block text-xs text-zinc-500">
-              Visualizes where the pre-scored crease sits
-            </span>
-          </div>
-          <input
-            type="checkbox"
-            checked={draft.showFoldGuideOnPreview}
-            onChange={(e) =>
-              setDraft((prev) => ({ ...prev, showFoldGuideOnPreview: e.target.checked }))
-            }
-            className="h-5 w-5 rounded border-zinc-300 text-blue-700 focus:ring-blue-700"
-          />
-        </label>
-
-        <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-4">
-          <div>
-            <span className="block text-sm font-medium text-zinc-900">
-              Show copy number in corner
-            </span>
-            <span className="block text-xs text-zinc-500">
-              Prints subtle 1 / {Math.max(1, deck.length)} indicator at bottom right
-            </span>
-          </div>
-          <input
-            type="checkbox"
-            checked={draft.showCopyNumber}
-            onChange={(e) =>
-              setDraft((prev) => ({ ...prev, showCopyNumber: e.target.checked }))
-            }
-            className="h-5 w-5 rounded border-zinc-300 text-blue-700 focus:ring-blue-700"
-          />
-        </label>
-      </div>
-
-      {/* Saved Shoot Days & Season Summary */}
-      <div className="border-t border-zinc-200 pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-zinc-900">Saved Shoot Days</h3>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {editingSavedDayId ? (
-              <button
-                type="button"
-                onClick={handleUpdateSavedDay}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap shrink-0"
-              >
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Update Day
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setIsSeasonModalOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800 whitespace-nowrap shrink-0"
-            >
-              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-              Season Summary ({visibleSavedTemplates.length})
-            </button>
-          </div>
-        </div>
-
-        {/* Save-to-Season Assignment */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
-          <label
-            htmlFor="save-season-input"
-            className="text-xs font-medium text-zinc-700"
-          >
-            {activeSavedTemplate ? 'Assigned season' : 'Season for new save'}
-          </label>
-          <input
-            id="save-season-input"
-            type="text"
-            list="gamecard-season-options"
-            value={activeSavedTemplate ? editingSeasonDraft : draftSeasonOverride}
-            onChange={(e) => {
-              if (activeSavedTemplate) {
-                setEditingSeasonDraft(e.target.value);
-              } else {
-                setDraftSeasonOverride(e.target.value);
-              }
-            }}
-            onBlur={(e) => {
-              if (activeSavedTemplate) {
-                commitEditingSeason(e.target.value);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && activeSavedTemplate) {
-                e.currentTarget.blur();
-              }
-            }}
-            placeholder={resolvedNewDaySeason}
-            className="min-h-[36px] w-36 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-zinc-900 placeholder:text-zinc-500 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
-          />
-        </div>
-
-        {savedTemplates.length > 0 ? (
-          <>
-            {savedOnlySeasons.length > 0 && (
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <label
-                  htmlFor="saved-days-season-filter"
-                  className="text-xs font-medium text-zinc-600"
-                >
-                  Showing season
-                </label>
-                <select
-                  id="saved-days-season-filter"
-                  value={effectiveSeasonFilter}
-                  onChange={(e) => setSelectedSeasonFilter(e.target.value)}
-                  className="min-h-[36px] rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 focus:border-blue-700 focus:outline-none"
-                >
-                  {savedOnlySeasons.map((season) => {
-                    const count = seasonCounts.get(season) ?? 0;
-                    return (
-                      <option key={season} value={season}>
-                        {season} ({count} {count === 1 ? 'day' : 'days'})
-                      </option>
-                    );
-                  })}
-                  {savedOnlySeasons.length > 1 && (
-                    <option value={ALL_SEASONS}>
-                      All Seasons ({savedTemplates.length} days)
-                    </option>
-                  )}
-                </select>
-              </div>
-            )}
-
-            <div className="mt-2.5 max-h-64 divide-y divide-zinc-200 overflow-y-auto rounded-xl border border-zinc-200 bg-white">
-              {visibleSavedTemplates.map((tpl) => {
-                const tplBag = computeBagMetrics(
-                  tpl.draft.quarryItems,
-                  tpl.draft.shotCount,
-                  tpl.draft.showShotAverage
-                );
-                const tplSeason = getTemplateSeason(tpl);
-                const isEditingThis = tpl.id === editingSavedDayId;
-                return (
-                  <div
-                    key={tpl.id}
-                    className={`flex min-h-[56px] items-center justify-between gap-2 px-3.5 py-2.5 ${
-                      isEditingThis ? 'bg-blue-50/60' : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleEditSavedDayById(tpl.id)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium text-zinc-900">
-                          {tpl.draft.eventTitle.trim() || tpl.name}
-                        </span>
-                        {isEditingThis && (
-                          <span className="shrink-0 text-xs font-semibold text-blue-700">
-                            · Editing
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-zinc-500">
-                        Bag {tplBag.totalBag} · {parseNamesList(tpl.draft.namesRaw).length} names ·{' '}
-                        {tplSeason} · {tpl.draft.eventDate.trim() || tpl.updatedAt}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEditSavedDayById(tpl.id)}
-                      aria-label={`Edit saved shoot day ${tpl.name}`}
-                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                    >
-                      <Pencil className="h-3 w-3" aria-hidden="true" />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTemplate(tpl.id)}
-                      aria-label={`Delete saved shoot day ${tpl.name}`}
-                      className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-700"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <p className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-4 text-center text-xs text-zinc-500">
-            Saved days will be displayed and be editable here
-          </p>
-        )}
-
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            onClick={handleResetSample}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset to Sample Card
-          </button>
-        </div>
-      </div>
-
-      {/* Advanced: Backup & Restore */}
-      <div className="border-t border-zinc-200 pt-5">
-        <h3 className="text-sm font-semibold text-zinc-900">Backup & Restore</h3>
-        <p className="mt-0.5 text-xs text-zinc-500">
-           Backup / Restore / Sync options (custom images are excluded).
-        </p>
-
-        <input
-          ref={backupInputRef}
-          type="file"
-          accept=".json,application/json"
-          onChange={(e) => void handleBackupFileSelected(e)}
-          className="hidden"
-        />
-
-        <div className="mt-3">
-          <CloudBackupSection
-            savedCount={savedTemplates.length}
-            buildCurrentBackup={() =>
-              buildBackupPayload(draft, savedTemplates, releasedBySeason)
-            }
-            onBackupLoaded={(payload) => {
-              setBackupError(null);
-              setPendingBackup(payload);
-            }}
-            onExportLocalFile={handleExportBackup}
-            onImportLocalFile={() => backupInputRef.current?.click()}
-            onNotify={(msg) => setSaveNotice(msg)}
-          />
-        </div>
-
-        {backupError && (
-          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
-            {backupError}
-          </div>
-        )}
-
-        {pendingBackup && (
-          <div className="mt-3 space-y-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-xs text-blue-950">
-            <div>
-              <span className="font-semibold">
-                Backup ready: {pendingBackup.savedTemplates.length}{' '}
-                {pendingBackup.savedTemplates.length === 1 ? 'shoot day' : 'shoot days'}
-              </span>
-              <span className="ml-1.5 text-blue-800">
-                (from {pendingBackup.exportedAt.slice(0, 10)})
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => applyPendingBackup('merge')}
-                className="min-h-[34px] rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
-              >
-                Merge with Existing
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPendingBackup('replace')}
-                className="min-h-[34px] rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100"
-              >
-                Replace All
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingBackup(null)}
-                className="min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  const navItems: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
+    { id: 'log', label: 'Log Day', shortLabel: 'Log Day', icon: <ClipboardList className="h-4 w-4" aria-hidden="true" /> },
+    { id: 'cards', label: 'Shoot Cards', shortLabel: 'Cards', icon: <Printer className="h-4 w-4" aria-hidden="true" /> },
+    { id: 'summary', label: 'Season Summary', shortLabel: 'Summary', icon: <BarChart3 className="h-4 w-4" aria-hidden="true" /> },
+    { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: <Settings className="h-4 w-4" aria-hidden="true" /> },
+  ];
 
   return (
     <>
-      <div className="no-print min-h-screen bg-zinc-100 pb-20 text-zinc-900 lg:pb-10">
+      <div className="no-print min-h-screen bg-zinc-100 pb-20 text-zinc-900 lg:pb-12">
         {/* Top Bar: 3-zone contract */}
         <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur-md">
-          <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:h-16">
+          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:h-16">
             {/* Zone 1: Brand Title */}
-            <a
-              href="#top"
-              onClick={(e) => {
-                e.preventDefault();
-                jumpToDesktopSection('bag');
-              }}
+            <button
+              type="button"
+              onClick={() => setActiveTab('log')}
               className="inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-zinc-900 whitespace-nowrap shrink-0"
             >
               <img
@@ -1099,514 +699,316 @@ export default function App() {
                 referrerPolicy="no-referrer"
                 className="h-7 w-7 object-contain"
               />
-              <span>GameCard</span>
-            </a>
+              <span>GameBook App</span>
+            </button>
 
-            {/* Zone 2: Concise single-line navigation links */}
+            {/* Zone 2: Single-line navigation links */}
             <nav
-              aria-label="Workspace sections"
+              aria-label="Main sections"
               className="hidden items-center gap-6 text-sm font-medium text-zinc-600 lg:flex"
             >
-              <button
-                type="button"
-                onClick={() => jumpToDesktopSection('bag')}
-                className={`whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900 ${
-                  desktopTab === 'bag' ? 'text-zinc-900 underline underline-offset-8' : ''
-                }`}
-              >
-                Bag & Notes
-              </button>
-              <button
-                type="button"
-                onClick={() => jumpToDesktopSection('guns')}
-                className={`whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900 ${
-                  desktopTab === 'guns' ? 'text-zinc-900 underline underline-offset-8' : ''
-                }`}
-              >
-                Gun List
-              </button>
-              <button
-                type="button"
-                onClick={() => jumpToDesktopSection('setup')}
-                className={`whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900 ${
-                  desktopTab === 'setup' ? 'text-zinc-900 underline underline-offset-8' : ''
-                }`}
-              >
-                Settings
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsSeasonModalOpen(true)}
-                className="whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900"
-              >
-                Season Summary
-              </button>
+              {navItems.map((item) => {
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`whitespace-nowrap shrink-0 transition-colors hover:text-zinc-900 ${
+                      active ? 'font-semibold text-zinc-900 underline underline-offset-8' : ''
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </nav>
 
-            {/* Zone 3: Single Primary Action */}
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={handleOpenPrintConfirm}
-                className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
-              >
-                <Printer className="h-4 w-4" aria-hidden="true" />
-                Print Cards
-              </button>
+            {/* Zone 3: Single contextual primary action */}
+            <div className="flex items-center shrink-0">
+              {activeTab === 'log' && (
+                <button
+                  type="button"
+                  onClick={editingDayId ? handleUpdateSavedDay : handleSaveNewDay}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                >
+                  {editingDayId ? (
+                    <>
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      {isDaySaved ? 'Saved' : 'Update Day'}
+                    </>
+                  ) : (
+                    <>
+                      <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+                      Save Day
+                    </>
+                  )}
+                </button>
+              )}
+
+              {activeTab === 'cards' && (
+                <button
+                  type="button"
+                  disabled={cards.length > 0 && !printResolution.valid}
+                  onClick={handlePrintCards}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-zinc-300 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  Print Cards
+                </button>
+              )}
+
+              {activeTab === 'summary' && (
+                <button
+                  type="button"
+                  disabled={includedSummaryCount === 0}
+                  onClick={handlePrintCurrentSummaryFromHeader}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-zinc-300 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  Print Summary
+                </button>
+              )}
+
+              {activeTab === 'settings' && (
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 lg:min-h-[40px] lg:px-4 lg:text-sm"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Export Backup
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Single Editable Shoot / Season Selector Bar */}
+          <div className="border-t border-zinc-200/80 bg-zinc-50/90">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-xl">
+                <button
+                  type="button"
+                  disabled={
+                    availableSeasons.length <= 1 ||
+                    activeSeasonIndex >= availableSeasons.length - 1
+                  }
+                  onClick={() => handleCycleSeason('prev')}
+                  aria-label="Previous season or shoot"
+                  title="Previous season"
+                  className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                <input
+                  type="text"
+                  list="gamebook-season-options"
+                  value={seasonInputText}
+                  onChange={(e) => setSeasonInputText(e.target.value)}
+                  onBlur={(e) => commitSeasonLabelEdit(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    } else if (e.key === 'Escape') {
+                      setSeasonInputText(activeSeasonLabel);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="Estate Name - 2026/27"
+                  aria-label="Active shoot and season name"
+                  title="Edit to rename this shoot/season across all saved days"
+                  className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-center font-display text-sm font-semibold text-zinc-900 placeholder:font-sans placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base"
+                />
+
+                <button
+                  type="button"
+                  disabled={availableSeasons.length <= 1 || activeSeasonIndex <= 0}
+                  onClick={() => handleCycleSeason('next')}
+                  aria-label="Next season or shoot"
+                  title="Next season"
+                  className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                <datalist id="gamebook-season-options">
+                  {availableSeasons.map((season) => (
+                    <option key={season} value={season} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="flex items-center gap-3 text-xs text-zinc-500">
+                <span className="tabular-nums whitespace-nowrap">
+                  {seasonDays.length === 0
+                    ? 'No days yet'
+                    : `${seasonDays.length} ${seasonDays.length === 1 ? 'day' : 'days'}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleStartNewSeason}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 whitespace-nowrap"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  New Season
+                </button>
+              </div>
             </div>
           </div>
         </header>
 
         {/* Main Workspace */}
-        <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:pt-8">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 pb-4">
-            <div>
-              <h1
-                className={`${
-                  draft.fontStyle === 'editorial' ? 'font-display' : 'font-sans'
-                } text-xl font-semibold text-zinc-900 sm:text-2xl`}
-              >
-                {draft.eventTitle.trim() || 'New Shoot Card'}
-              </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                {draft.eventDate.trim() && (
-                  <>
-                    <span>{draft.eventDate.trim()}</span>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
-                <span>{spec.shortLabel}</span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">Total Bag {bagMetrics.totalBag}</span>
-                {bagMetrics.shotAverageLabel && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">Avg {bagMetrics.shotAverageLabel}</span>
-                  </>
-                )}
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">
-                  {parsedNames.length === 0
-                    ? 'No gun names'
-                    : `${parsedNames.length} ${parsedNames.length === 1 ? 'card' : 'cards'}`}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {saveNotice && (
-                <span className="text-xs font-semibold text-emerald-700">{saveNotice}</span>
-              )}
-              {activeSavedTemplate ? (
-                <button
-                  type="button"
-                  onClick={handleUpdateSavedDay}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-zinc-800 whitespace-nowrap shrink-0"
-                >
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  Update Saved Day
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSaveNewDay}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 whitespace-nowrap shrink-0"
-                >
-                  <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  Save New Day
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsSeasonModalOpen(true)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 whitespace-nowrap shrink-0 lg:hidden"
-              >
-                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                Season
-              </button>
-              <PWAInstallButton />
-            </div>
-          </div>
-
-          {/* Active Saved-Day Edit Banner */}
-          {activeSavedTemplate && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-950">
-              <div>
-                <span className="font-semibold">
-                  Editing saved shoot day: {activeSavedTemplate.name}
-                  {activeSavedTemplate.draft.eventDate.trim()
-                    ? ` · ${activeSavedTemplate.draft.eventDate.trim()}`
-                    : ''}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-900">
-                  <span>Season</span>
-                  <input
-                    type="text"
-                    list="gamecard-season-options"
-                    aria-label="Season for this saved shoot day"
-                    value={editingSeasonDraft}
-                    onChange={(e) => setEditingSeasonDraft(e.target.value)}
-                    onBlur={(e) => commitEditingSeason(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder={getTemplateSeason(activeSavedTemplate)}
-                    className="min-h-[34px] w-28 rounded-lg border border-blue-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-blue-950 placeholder:text-blue-400 focus:border-blue-700 focus:outline-none"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={handleUpdateSavedDay}
-                  className="min-h-[34px] rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap"
-                >
-                  Save Changes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingSavedDayId(null)}
-                  className="min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 whitespace-nowrap"
-                >
-                  Done
-                </button>
-              </div>
+        <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:pt-6">
+          {saveNotice && activeTab !== 'log' && (
+            <div
+              role="status"
+              className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800"
+            >
+              {saveNotice}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-            {/* LEFT COLUMN: Editor Controls */}
-            <section
-              aria-label="Card content editor"
-              className={`lg:col-span-5 ${mobileView === 'preview' ? 'hidden lg:block' : 'block'}`}
-            >
-              <div className="rounded-2xl border border-zinc-200 bg-white shadow-xs">
-                {/* Desktop Editor Tabs */}
-                <div className="hidden border-b border-zinc-200 p-1.5 lg:grid lg:grid-cols-3 lg:gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setDesktopTab('bag')}
-                    className={`min-h-[42px] rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      desktopTab === 'bag'
-                        ? 'bg-zinc-900 text-white'
-                        : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
-                    }`}
-                  >
-                    Bag & Notes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDesktopTab('guns')}
-                    className={`min-h-[42px] rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      desktopTab === 'guns'
-                        ? 'bg-zinc-900 text-white'
-                        : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
-                    }`}
-                  >
-                    Gun Names ({parsedNames.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDesktopTab('setup')}
-                    className={`min-h-[42px] rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      desktopTab === 'setup'
-                        ? 'bg-zinc-900 text-white'
-                        : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
-                    }`}
-                  >
-                    Settings
-                  </button>
-                </div>
+          {activeTab === 'log' && (
+            <LogDayTab
+              draft={draft}
+              onChangeDraft={setDraft}
+              parsedGuns={parsedGuns}
+              knownGunNames={knownGunNames}
+              activeSeasonLabel={activeSeasonLabel}
+              seasonDays={seasonDays}
+              editingDayId={editingDayId}
+              isDaySaved={isDaySaved}
+              saveNotice={saveNotice}
+              onSelectDay={handleSelectSavedDay}
+              onNewBlankDay={handleNewBlankDay}
+              onSaveNewDay={handleSaveNewDay}
+              onUpdateDay={handleUpdateSavedDay}
+              onDeleteDay={handleDeleteSavedDay}
+            />
+          )}
 
-                {/* Mobile Section Header */}
-                <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5 lg:hidden">
-                  <h2 className="text-sm font-semibold text-zinc-900">
-                    {mobileView === 'bag'
-                      ? 'Bag & Notes'
-                      : mobileView === 'guns'
-                        ? 'Gun Names'
-                        : 'Settings'}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setMobileView('preview')}
-                    className="text-xs font-semibold text-blue-700"
-                  >
-                    View Preview
-                  </button>
-                </div>
+          {activeTab === 'cards' && (
+            <ShootCardsTab
+              draft={draft}
+              onChangeDraft={setDraft}
+              seasonLabel={activeSeasonLabel}
+              spec={spec}
+              hasGunNames={cards.length > 0}
+              cards={printableCards}
+              previewCard={previewCard}
+              previewIndex={previewIndex}
+              onChangePreviewIndex={setPreviewIndex}
+              onReshuffle={handleReshuffle}
+              printMode={printMode}
+              onChangePrintMode={setPrintMode}
+              singlePage={singlePage}
+              onChangeSinglePage={setSinglePage}
+              rangeText={rangeText}
+              onChangeRangeText={setRangeText}
+              blankCopyCount={blankCopyCount}
+              onChangeBlankCopyCount={setBlankCopyCount}
+              isDaySaved={isDaySaved}
+              isEditingSavedDay={Boolean(editingDayId)}
+              onSaveDay={editingDayId ? handleUpdateSavedDay : handleSaveNewDay}
+              onPrintCards={handlePrintCards}
+            />
+          )}
 
-                <div className="p-5">
-                  <div className="hidden lg:block">
-                    {desktopTab === 'bag' && <QuarryEditor draft={draft} onChange={setDraft} />}
-                    {desktopTab === 'guns' && (
-                      <NamesEditor
-                        draft={draft}
-                        parsedNames={parsedNames}
-                        onChange={setDraft}
-                      />
-                    )}
-                    {desktopTab === 'setup' && renderSetupPanel()}
-                  </div>
+          {activeTab === 'summary' && (
+            <SeasonSummaryTab
+              activeSeasonLabel={activeSeasonLabel}
+              seasonDays={seasonDays}
+              excludedDayIds={excludedDayIds}
+              onToggleDayIncluded={handleToggleDayIncluded}
+              onSetAllIncluded={handleSetAllIncluded}
+              releasedEntries={currentSeasonReleasedEntries}
+              onChangeReleasedEntries={handleChangeReleasedEntries}
+              appearance={summaryAppearance}
+              onChangeAppearance={setSummaryAppearance}
+              onEditDay={handleEditDayFromSummary}
+              onStartLoggingFirstDay={() => {
+                handleNewBlankDay();
+                setActiveTab('log');
+              }}
+              onPrintSummary={handlePrintSummary}
+            />
+          )}
 
-                  <div className="lg:hidden">
-                    {mobileView === 'bag' && <QuarryEditor draft={draft} onChange={setDraft} />}
-                    {mobileView === 'guns' && (
-                      <NamesEditor
-                        draft={draft}
-                        parsedNames={parsedNames}
-                        onChange={setDraft}
-                      />
-                    )}
-                    {mobileView === 'settings' && renderSetupPanel()}
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* RIGHT COLUMN: Interactive Inside Spread Preview */}
-            <section
-              id="preview-stage"
-              aria-label="Live inside card preview"
-              className={`lg:sticky lg:top-24 lg:col-span-7 ${
-                mobileView === 'preview' ? 'block' : 'hidden lg:block'
-              }`}
-            >
-              <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4">
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-zinc-500">
-                      Inside Spread Preview
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-sm font-semibold text-zinc-900">
-                      <span className="truncate">
-                        {deck.length > 0
-                          ? `Top Name: ${currentPreviewCopy.recipientName}`
-                          : 'Bag panel only (no gun names listed)'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleReshuffle}
-                      disabled={deck.length < 2}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 disabled:opacity-40 whitespace-nowrap shrink-0"
-                    >
-                      <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                      Reshuffle Order
-                    </button>
-                  </div>
-                </div>
-
-                {!dateCheck.isWithinTwoDays && dateCheck.message && (
-                  <div
-                    role="status"
-                    className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900"
-                  >
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-                      <span>{dateCheck.message}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraft((prev) => ({ ...prev, eventDate: formatTodayShootDate() }))
-                      }
-                      className="min-h-[30px] rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap shrink-0"
-                    >
-                      Set to Today
-                    </button>
-                  </div>
-                )}
-
-                <div className="mt-5 rounded-xl bg-zinc-100/90 p-3 sm:p-6">
-                  <ScaledCardPreview
-                    draft={draft}
-                    spec={spec}
-                    copy={currentPreviewCopy}
-                    totalCopies={printableDeck.length}
-                  />
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  {deck.length > 0 ? (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewIndex((prev) => Math.max(0, prev - 1))}
-                        disabled={previewIndex === 0}
-                        aria-label="Previous card copy"
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-35"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </button>
-
-                      <select
-                        aria-label="Preview specific recipient copy"
-                        value={previewIndex}
-                        onChange={(e) => setPreviewIndex(Number(e.target.value))}
-                        className="min-h-[44px] max-w-[210px] rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-blue-700 focus:outline-none sm:max-w-[260px]"
-                      >
-                        {deck.map((copy, idx) => (
-                          <option key={copy.copyNumber} value={idx}>
-                            Copy {copy.copyNumber} of {deck.length} · {copy.recipientName}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPreviewIndex((prev) => Math.min(deck.length - 1, prev + 1))
-                        }
-                        disabled={previewIndex >= deck.length - 1}
-                        aria-label="Next card copy"
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-35"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-zinc-500">
-                      No gun names entered · choose copy count when printing
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleOpenPrintConfirm}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 sm:w-auto whitespace-nowrap"
-                  >
-                    <Printer className="h-4 w-4" aria-hidden="true" />
-                    {deck.length > 0 ? `Review & Print (${printableDeck.length})` : 'Review & Print'}
-                  </button>
-                </div>
-
-              </div>
-            </section>
-          </div>
+          {activeTab === 'settings' && (
+            <SettingsTab
+              savedDaysCount={shootDays.length}
+              appDefaults={appDefaults}
+              onChangeAppDefaults={setAppDefaults}
+              buildCurrentBackup={() =>
+                buildBackupPayload(draft, shootDays, releasedBySeason, activeSeasonLabel)
+              }
+              pendingBackup={pendingBackup}
+              backupError={backupError}
+              onExportLocalFile={handleExportBackup}
+              onBackupFileSelected={(e) => void handleBackupFileSelected(e)}
+              onBackupLoaded={(payload) => {
+                setBackupError(null);
+                setPendingBackup(payload);
+              }}
+              onApplyBackup={applyPendingBackup}
+              onCancelPendingBackup={() => setPendingBackup(null)}
+              onResetSampleDay={handleResetSampleDay}
+              onNotify={(msg) => setSaveNotice(msg)}
+            />
+          )}
         </main>
 
-        {/* Mobile Bottom Thumb-Zone Navigation Bar */}
+        {/* Mobile Bottom Tab Bar */}
         <nav
-          aria-label="Mobile workspace navigation"
+          aria-label="Mobile sections"
           className="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md pb-safe lg:hidden"
         >
-          <div className="grid h-14 grid-cols-4 items-center">
-            <button
-              type="button"
-              onClick={() => setMobileView('bag')}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
-                mobileView === 'bag' ? 'text-blue-700' : 'text-zinc-500'
-              }`}
-            >
-              <ClipboardList className="h-5 w-5" aria-hidden="true" />
-              <span>Bag & Notes</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileView('guns')}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
-                mobileView === 'guns' ? 'text-blue-700' : 'text-zinc-500'
-              }`}
-            >
-              <Users className="h-5 w-5" aria-hidden="true" />
-              <span>Guns List ({parsedNames.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileView('preview')}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
-                mobileView === 'preview' ? 'text-blue-700' : 'text-zinc-500'
-              }`}
-            >
-              <Eye className="h-5 w-5" aria-hidden="true" />
-              <span>Preview & Print</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileView('settings')}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
-                mobileView === 'settings' ? 'text-blue-700' : 'text-zinc-500'
-              }`}
-            >
-              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
-              <span>Settings</span>
-            </button>
+          <div className="grid grid-cols-4">
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                    active ? 'font-semibold text-blue-700' : 'text-zinc-500'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="whitespace-nowrap">{item.shortLabel}</span>
+                </button>
+              );
+            })}
           </div>
         </nav>
 
         <OfflineIndicator />
       </div>
 
-      {/* Print Confirmation Dialog */}
-      <PrintConfirmModal
-        isOpen={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
-        onConfirmPrint={handleConfirmPrint}
-        hasGunNames={deck.length > 0}
-        blankCopyCount={blankCopyCount}
-        onChangeBlankCopyCount={setBlankCopyCount}
-        deck={printableDeck}
-        spec={spec}
-        printMode={printMode}
-        onChangePrintMode={setPrintMode}
-        singlePage={singlePage}
-        onChangeSinglePage={setSinglePage}
-        rangeText={rangeText}
-        onChangeRangeText={setRangeText}
-        showFoldGuideInPrint={draft.showFoldGuideInPrint}
-        onToggleFoldGuideInPrint={(checked) =>
-          setDraft((prev) => ({ ...prev, showFoldGuideInPrint: checked }))
-        }
-        isDaySaved={isDaySaved}
-        isEditingSavedDay={Boolean(activeSavedTemplate)}
-        onSaveDay={activeSavedTemplate ? handleUpdateSavedDay : handleSaveNewDay}
-      />
-
-      <datalist id="gamecard-season-options">
-        {availableSeasons.map((season) => (
-          <option key={season} value={season} />
-        ))}
-      </datalist>
-
-      {/* Duplicate Date Confirmation Dialog */}
+      {/* Duplicate date safeguard */}
       <DuplicateDateModal
         isOpen={duplicateMatches.length > 0}
-        dateLabel={draft.eventDate.trim()}
+        dateLabel={draft.shootDate.trim() || 'this date'}
         matches={duplicateMatches}
         onCancel={() => setDuplicateMatches([])}
         onOverwrite={handleOverwriteDuplicateDay}
         onAddExtra={performSaveNewDay}
       />
 
-      {/* End-of-Season Summary Modal */}
-      <SeasonSummaryModal
-        isOpen={isSeasonModalOpen}
-        onClose={() => setIsSeasonModalOpen(false)}
-        savedTemplates={savedTemplates}
-        releasedBySeason={releasedBySeason}
-        onChangeReleasedForSeason={handleChangeReleasedForSeason}
-        onPrintSummary={handlePrintSeasonSummary}
-        onEditSavedDay={handleEditSavedDayById}
-        appearance={seasonAppearance}
-        onChangeAppearance={setSeasonAppearance}
-        initialSeason={effectiveSeasonFilter}
-      />
-
-      {/* Print Output: Either A4 Season Summary Report or Exact-Millimeter Shoot Cards */}
+      {/* Print Containers */}
       {seasonPrintReport ? (
-        <SeasonSummaryPrintSheet report={seasonPrintReport} appearance={seasonAppearance} />
+        <SeasonSummaryPrintSheet
+          report={seasonPrintReport}
+          appearance={summaryAppearance}
+        />
       ) : (
         <PrintDeck
           draft={draft}
+          seasonLabel={activeSeasonLabel}
           spec={spec}
-          copiesToPrint={copiesToPrint}
-          totalCopies={deck.length > 0 ? printableDeck.length : copiesToPrint.length}
+          cardsToPrint={cardsToPrint}
         />
       )}
     </>

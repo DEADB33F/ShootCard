@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
-import type { WatermarkTone } from '../types/card';
-import { compressWatermarkImage } from '../utils/cardLogic';
+import type { WatermarkTone } from '../types/gamebook';
+import { compressWatermarkImage } from '../utils/gamebookLogic';
 import { idbSet, loadWithMigration, STORAGE_KEYS } from '../utils/storage';
 
 export const TONE_OPTIONS: Array<{ value: WatermarkTone; label: string }> = [
@@ -34,7 +34,7 @@ export const WATERMARK_PRESETS: WatermarkPreset[] = [
   { id: 'shoot-scene', label: 'Driven Shoot', src: './watermarks/shoot-scene.png' },
 ];
 
-const CUSTOM_LIBRARY_SYNC_EVENT = 'gamecard:custom-images-updated';
+const CUSTOM_LIBRARY_SYNC_EVENT = 'gamebook:custom-images-updated';
 
 export function sanitizeCustomWatermarks(input: unknown): CustomWatermarkItem[] {
   if (!Array.isArray(input)) return [];

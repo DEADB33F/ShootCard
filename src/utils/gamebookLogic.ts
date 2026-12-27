@@ -1,18 +1,21 @@
 import type {
+  AppDefaults,
   BagMetrics,
-  CardDraft,
-  GeneratedCardCopy,
+  GeneratedShootCard,
   PaperPresetId,
   PaperSpec,
   PrintSelectionMode,
   QuarryEntry,
+  ReleasedBySeasonMap,
   ReleasedQuarryEntry,
-  SavedTemplate,
   SeasonDayRow,
   SeasonQuarryTotal,
   SeasonSummaryAppearance,
   SeasonSummaryReport,
-} from '../types/card';
+  ShootDayDraft,
+  ShootDayRecord,
+  WatermarkTone,
+} from '../types/gamebook';
 
 export const PAPER_SPECS: Record<PaperPresetId, PaperSpec> = {
   a6: {
@@ -29,7 +32,7 @@ export const PAPER_SPECS: Record<PaperPresetId, PaperSpec> = {
     id: 'a5',
     label: 'A5 Pre-Scored Cardstock (210 × 148 mm)',
     shortLabel: 'A5 Cardstock · 210×148 mm',
-    description: 'Opens flat to 210 × 148 mm (two 105 x 148 mm leafs)',
+    description: 'Opens flat to 210 × 148 mm (two 105 × 148 mm inside leafs).',
     sheetWidthMm: 210,
     sheetHeightMm: 148,
     panelWidthMm: 105,
@@ -37,12 +40,15 @@ export const PAPER_SPECS: Record<PaperPresetId, PaperSpec> = {
   },
 };
 
-export const DEFAULT_CARD_DRAFT: CardDraft = {
-  eventTitle: '',
-  eventDate: '',
-  locationOrHost: '',
-  leftNotes:
-    '',
+export const DEFAULT_APP_DEFAULTS: AppDefaults = {
+  defaultPaperPreset: 'a6',
+  defaultQuarryNames: ['Pheasants', 'Partridge', 'Duck', 'Woodcock', 'Various'],
+};
+
+export const DEFAULT_SHOOT_DAY_DRAFT: ShootDayDraft = {
+  shootDate: '',
+  dayDetails: '',
+  dayNotes: '',
   quarryItems: [
     { id: 'q-1', name: 'Pheasants', quantity: '93', note: '' },
     { id: 'q-2', name: 'Partridge', quantity: '12', note: '' },
@@ -52,9 +58,9 @@ export const DEFAULT_CARD_DRAFT: CardDraft = {
   ],
   shotCount: '420',
   showShotAverage: true,
-  rightHeader: 'Guns & Guests',
+  gunsHeader: 'Guns & Guests',
   highlightTopName: true,
-  namesRaw: [
+  gunsListRaw: [
     'James Bradwell',
     'James Dickens',
     'Gavin Pond',
@@ -68,9 +74,7 @@ export const DEFAULT_CARD_DRAFT: CardDraft = {
   ].join('\n'),
   paperPreset: 'a6',
   fontStyle: 'clean',
-  showFoldGuideOnPreview: true,
-  showFoldGuideInPrint: false,
-  showCopyNumber: false,
+  showFoldLine: false,
   leftWatermarkDataUrl: null,
   leftWatermarkOpacity: 0.14,
   leftWatermarkFade: 0,
@@ -92,6 +96,254 @@ export const DEFAULT_SEASON_SUMMARY_APPEARANCE: SeasonSummaryAppearance = {
   watermarkTone: 'color',
 };
 
+export function createBlankShootDayDraft(defaults: AppDefaults = DEFAULT_APP_DEFAULTS): ShootDayDraft {
+  const quarryNames =
+    defaults.defaultQuarryNames.length > 0
+      ? defaults.defaultQuarryNames
+      : DEFAULT_APP_DEFAULTS.defaultQuarryNames;
+  const nowId = Date.now();
+  return {
+    ...DEFAULT_SHOOT_DAY_DRAFT,
+    shootDate: formatTodayShootDate(),
+    dayDetails: '',
+    dayNotes: '',
+    quarryItems: quarryNames.map((name, idx) => ({
+      id: `q-${nowId}-${idx}`,
+      name,
+      quantity: '',
+      note: '',
+    })),
+    shotCount: '',
+    gunsListRaw: '',
+    paperPreset: defaults.defaultPaperPreset,
+  };
+}
+
+export function normalizePaperPreset(raw: unknown): PaperPresetId {
+  if (raw === 'a6' || raw === 'a6_flat') return 'a6';
+  if (raw === 'a5' || raw === 'a5_folded_a6') return 'a5';
+  return DEFAULT_SHOOT_DAY_DRAFT.paperPreset;
+}
+
+function normalizeWatermarkTone(raw: unknown, fallback: WatermarkTone): WatermarkTone {
+  if (raw === 'bw' || raw === 'sepia' || raw === 'color') return raw;
+  return fallback;
+}
+
+function sanitizeQuarryItems(raw: unknown): QuarryEntry[] {
+  if (!Array.isArray(raw)) return DEFAULT_SHOOT_DAY_DRAFT.quarryItems;
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item, idx) => ({
+      id: typeof item.id === 'string' && item.id.trim() ? item.id : `q-${idx}-${Date.now()}`,
+      name: typeof item.name === 'string' ? item.name : '',
+      quantity:
+        typeof item.quantity === 'string'
+          ? item.quantity
+          : typeof item.quantity === 'number'
+            ? String(item.quantity)
+            : '',
+      note: typeof item.note === 'string' ? item.note : '',
+    }));
+}
+
+/**
+ * Sanitizes a ShootDayDraft while transparently migrating legacy GameCard/CardDraft
+ * field names (`eventDate`, `locationOrHost`, `leftNotes`, `rightHeader`, `namesRaw`,
+ * `showFoldGuideInPrint` / `showFoldGuideOnPreview`).
+ */
+export function sanitizeShootDayDraft(rawInput: unknown): ShootDayDraft {
+  if (!rawInput || typeof rawInput !== 'object') {
+    return DEFAULT_SHOOT_DAY_DRAFT;
+  }
+  const raw = rawInput as Record<string, unknown>;
+
+  const shootDate =
+    typeof raw.shootDate === 'string'
+      ? raw.shootDate
+      : typeof raw.eventDate === 'string'
+        ? raw.eventDate
+        : DEFAULT_SHOOT_DAY_DRAFT.shootDate;
+
+  const dayDetails =
+    typeof raw.dayDetails === 'string'
+      ? raw.dayDetails
+      : typeof raw.locationOrHost === 'string'
+        ? raw.locationOrHost
+        : DEFAULT_SHOOT_DAY_DRAFT.dayDetails;
+
+  const dayNotes =
+    typeof raw.dayNotes === 'string'
+      ? raw.dayNotes
+      : typeof raw.leftNotes === 'string'
+        ? raw.leftNotes
+        : DEFAULT_SHOOT_DAY_DRAFT.dayNotes;
+
+  const gunsHeader =
+    typeof raw.gunsHeader === 'string'
+      ? raw.gunsHeader
+      : typeof raw.rightHeader === 'string'
+        ? raw.rightHeader
+        : DEFAULT_SHOOT_DAY_DRAFT.gunsHeader;
+
+  const gunsListRaw =
+    typeof raw.gunsListRaw === 'string'
+      ? raw.gunsListRaw
+      : typeof raw.namesRaw === 'string'
+        ? raw.namesRaw
+        : DEFAULT_SHOOT_DAY_DRAFT.gunsListRaw;
+
+  const showFoldLine =
+    typeof raw.showFoldLine === 'boolean'
+      ? raw.showFoldLine
+      : typeof raw.showFoldGuideInPrint === 'boolean'
+        ? raw.showFoldGuideInPrint
+        : typeof raw.showFoldGuideOnPreview === 'boolean'
+          ? raw.showFoldGuideOnPreview
+          : DEFAULT_SHOOT_DAY_DRAFT.showFoldLine;
+
+  return {
+    shootDate,
+    dayDetails,
+    dayNotes,
+    quarryItems: sanitizeQuarryItems(raw.quarryItems),
+    shotCount:
+      typeof raw.shotCount === 'string'
+        ? raw.shotCount
+        : typeof raw.shotCount === 'number'
+          ? String(raw.shotCount)
+          : DEFAULT_SHOOT_DAY_DRAFT.shotCount,
+    showShotAverage:
+      typeof raw.showShotAverage === 'boolean'
+        ? raw.showShotAverage
+        : DEFAULT_SHOOT_DAY_DRAFT.showShotAverage,
+    gunsHeader,
+    highlightTopName:
+      typeof raw.highlightTopName === 'boolean'
+        ? raw.highlightTopName
+        : DEFAULT_SHOOT_DAY_DRAFT.highlightTopName,
+    gunsListRaw,
+    paperPreset: normalizePaperPreset(raw.paperPreset),
+    fontStyle: raw.fontStyle === 'editorial' || raw.fontStyle === 'clean'
+      ? raw.fontStyle
+      : DEFAULT_SHOOT_DAY_DRAFT.fontStyle,
+    showFoldLine,
+    leftWatermarkDataUrl:
+      typeof raw.leftWatermarkDataUrl === 'string' && raw.leftWatermarkDataUrl.length > 0
+        ? raw.leftWatermarkDataUrl
+        : null,
+    leftWatermarkOpacity:
+      typeof raw.leftWatermarkOpacity === 'number' && Number.isFinite(raw.leftWatermarkOpacity)
+        ? Math.max(0.03, Math.min(0.75, raw.leftWatermarkOpacity))
+        : DEFAULT_SHOOT_DAY_DRAFT.leftWatermarkOpacity,
+    leftWatermarkFade:
+      typeof raw.leftWatermarkFade === 'number' && Number.isFinite(raw.leftWatermarkFade)
+        ? Math.max(0, Math.min(100, raw.leftWatermarkFade))
+        : DEFAULT_SHOOT_DAY_DRAFT.leftWatermarkFade,
+    leftWatermarkTone: normalizeWatermarkTone(
+      raw.leftWatermarkTone,
+      DEFAULT_SHOOT_DAY_DRAFT.leftWatermarkTone
+    ),
+    useSameWatermarkOnBoth:
+      typeof raw.useSameWatermarkOnBoth === 'boolean'
+        ? raw.useSameWatermarkOnBoth
+        : DEFAULT_SHOOT_DAY_DRAFT.useSameWatermarkOnBoth,
+    rightWatermarkDataUrl:
+      typeof raw.rightWatermarkDataUrl === 'string' && raw.rightWatermarkDataUrl.length > 0
+        ? raw.rightWatermarkDataUrl
+        : null,
+    rightWatermarkOpacity:
+      typeof raw.rightWatermarkOpacity === 'number' && Number.isFinite(raw.rightWatermarkOpacity)
+        ? Math.max(0.03, Math.min(0.75, raw.rightWatermarkOpacity))
+        : DEFAULT_SHOOT_DAY_DRAFT.rightWatermarkOpacity,
+    rightWatermarkFade:
+      typeof raw.rightWatermarkFade === 'number' && Number.isFinite(raw.rightWatermarkFade)
+        ? Math.max(0, Math.min(100, raw.rightWatermarkFade))
+        : DEFAULT_SHOOT_DAY_DRAFT.rightWatermarkFade,
+    rightWatermarkTone: normalizeWatermarkTone(
+      raw.rightWatermarkTone,
+      DEFAULT_SHOOT_DAY_DRAFT.rightWatermarkTone
+    ),
+  };
+}
+
+/**
+ * Sanitizes an array of saved shoot days, transparently migrating legacy SavedTemplate
+ * entries into ShootDayRecord entries with a unified `seasonLabel`.
+ */
+export function sanitizeShootDayRecords(input: unknown): ShootDayRecord[] {
+  if (!Array.isArray(input)) return [];
+  const results: ShootDayRecord[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (!obj.draft || typeof obj.draft !== 'object') continue;
+    const rawDraft = obj.draft as Record<string, unknown>;
+    if (!Array.isArray(rawDraft.quarryItems)) continue;
+
+    const draft = sanitizeShootDayDraft(rawDraft);
+    const updatedAt =
+      typeof obj.updatedAt === 'string' && obj.updatedAt.trim()
+        ? obj.updatedAt
+        : new Date().toLocaleDateString(undefined, {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          });
+
+    let seasonLabel = typeof obj.seasonLabel === 'string' ? obj.seasonLabel.trim() : '';
+    if (!seasonLabel) {
+      const legacySeason = typeof obj.season === 'string' ? obj.season.trim() : '';
+      const legacyTitle =
+        typeof rawDraft.eventTitle === 'string'
+          ? rawDraft.eventTitle.trim()
+          : typeof obj.name === 'string' && obj.name.trim() !== 'Untitled Shoot Day'
+            ? obj.name.trim()
+            : '';
+
+      if (legacyTitle && legacySeason && !legacyTitle.includes(legacySeason)) {
+        seasonLabel = `${legacyTitle} - ${legacySeason}`;
+      } else if (legacyTitle) {
+        seasonLabel = legacyTitle;
+      } else if (legacySeason) {
+        seasonLabel = legacySeason;
+      } else {
+        seasonLabel = inferSeasonFromDate(draft.shootDate || updatedAt);
+      }
+    }
+
+    const id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id
+        : `day-${Date.now()}-${results.length}`;
+
+    results.push({
+      id,
+      seasonLabel,
+      updatedAt,
+      draft,
+    });
+  }
+  return results;
+}
+
+export function sanitizeAppDefaults(input: unknown): AppDefaults {
+  if (!input || typeof input !== 'object') return DEFAULT_APP_DEFAULTS;
+  const raw = input as Partial<AppDefaults>;
+  const quarryList = Array.isArray(raw.defaultQuarryNames)
+    ? raw.defaultQuarryNames
+        .filter((s): s is string => typeof s === 'string')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : DEFAULT_APP_DEFAULTS.defaultQuarryNames;
+
+  return {
+    defaultPaperPreset: normalizePaperPreset(raw.defaultPaperPreset),
+    defaultQuarryNames:
+      quarryList.length > 0 ? quarryList : DEFAULT_APP_DEFAULTS.defaultQuarryNames,
+  };
+}
+
 export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearance {
   if (!input || typeof input !== 'object') {
     return DEFAULT_SEASON_SUMMARY_APPEARANCE;
@@ -103,10 +355,10 @@ export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearanc
       typeof raw.headerImageDataUrl === 'string' && raw.headerImageDataUrl.length > 0
         ? raw.headerImageDataUrl
         : null,
-    headerImageTone:
-      raw.headerImageTone === 'bw' || raw.headerImageTone === 'sepia'
-        ? raw.headerImageTone
-        : DEFAULT_SEASON_SUMMARY_APPEARANCE.headerImageTone,
+    headerImageTone: normalizeWatermarkTone(
+      raw.headerImageTone,
+      DEFAULT_SEASON_SUMMARY_APPEARANCE.headerImageTone
+    ),
     watermarkDataUrl:
       typeof raw.watermarkDataUrl === 'string' && raw.watermarkDataUrl.length > 0
         ? raw.watermarkDataUrl
@@ -119,17 +371,13 @@ export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearanc
       typeof raw.watermarkFade === 'number' && Number.isFinite(raw.watermarkFade)
         ? Math.max(0, Math.min(100, raw.watermarkFade))
         : DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkFade,
-    watermarkTone:
-      raw.watermarkTone === 'bw' || raw.watermarkTone === 'sepia'
-        ? raw.watermarkTone
-        : DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkTone,
+    watermarkTone: normalizeWatermarkTone(
+      raw.watermarkTone,
+      DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkTone
+    ),
   };
 }
 
-/**
- * Returns CSS mask styles that linearly fade all four edges of a watermark
- * image while preserving its rectangular shape. Returns {} when fade is 0.
- */
 export function getWatermarkMaskStyle(fadePercent: number): {
   WebkitMaskImage?: string;
   maskImage?: string;
@@ -158,10 +406,7 @@ export function getWatermarkMaskStyle(fadePercent: number): {
   };
 }
 
-/**
- * Returns CSS filter value for optional B&W or sepia watermark rendering.
- */
-export function getWatermarkFilter(tone: CardDraft['leftWatermarkTone']): string | undefined {
+export function getWatermarkFilter(tone: WatermarkTone): string | undefined {
   if (tone === 'bw') return 'grayscale(100%)';
   if (tone === 'sepia') return 'sepia(100%)';
   return undefined;
@@ -174,9 +419,6 @@ export interface DateProximityCheck {
   message: string | null;
 }
 
-/**
- * Formats a Date into a clean shoot-card date string matching the default style.
- */
 export function formatTodayShootDate(now: Date = new Date()): string {
   return now.toLocaleDateString('en-GB', {
     weekday: 'long',
@@ -186,22 +428,17 @@ export function formatTodayShootDate(now: Date = new Date()): string {
   });
 }
 
-/**
- * Parses common human-entered dates (e.g. "Friday, 18 December 2026", "18/12/2026", "2026-12-18").
- */
 export function parseShootDate(dateText: string): Date | null {
   const trimmed = dateText.trim();
   if (!trimmed) return null;
 
   let parsedDate: Date | null = null;
 
-  // 1. ISO YYYY-MM-DD
   const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
   if (isoMatch) {
     parsedDate = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
   }
 
-  // 2. UK / Commonwealth DD/MM/YYYY or DD-MM-YYYY
   if (!parsedDate) {
     const slashMatch = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/.exec(trimmed);
     if (slashMatch) {
@@ -217,7 +454,6 @@ export function parseShootDate(dateText: string): Date | null {
     }
   }
 
-  // 3. Natural prose date (strip weekday & ordinal suffixes like "18th")
   if (!parsedDate) {
     const normalized = trimmed
       .replace(/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday),?\s+/i, '')
@@ -236,48 +472,32 @@ export function parseShootDate(dateText: string): Date | null {
   return new Date(parsedDate.getFullYear(), parsedDate.getMonth(), parsedDate.getDate());
 }
 
-/**
- * Formats a UK-style shooting season label for a given date.
- * Aug–Dec maps to "YYYY/(YY+1)", Jan–Jul maps to "(YYYY-1)/YY".
- */
 export function getSeasonLabelForDate(date: Date): string {
   const year = date.getFullYear();
-  const month = date.getMonth(); // 0 = Jan, 7 = Aug
+  const month = date.getMonth();
   if (month >= 7) {
     return `${year}/${String(year + 1).slice(-2)}`;
   }
   return `${year - 1}/${String(year).slice(-2)}`;
 }
 
-/**
- * Returns the active shooting season label for today (or a supplied date).
- */
 export function getCurrentSeason(now: Date = new Date()): string {
   return getSeasonLabelForDate(now);
 }
 
-/**
- * Infers a shooting season label from a card's date text, falling back to `fallbackNow`.
- */
 export function inferSeasonFromDate(dateText: string, fallbackNow: Date = new Date()): string {
   const parsed = parseShootDate(dateText);
   return getSeasonLabelForDate(parsed ?? fallbackNow);
 }
 
-/**
- * Resolves a saved shoot day's assigned season, inferring from its date if unset.
- */
-export function getTemplateSeason(tpl: SavedTemplate): string {
-  const explicit = tpl.season?.trim();
+export function getRecordSeasonLabel(record: ShootDayRecord): string {
+  const explicit = record.seasonLabel?.trim();
   if (explicit) return explicit;
-  return inferSeasonFromDate(tpl.draft.eventDate || tpl.updatedAt);
+  return inferSeasonFromDate(record.draft.shootDate || record.updatedAt);
 }
 
-/**
- * Lists distinct season labels sorted newest-first (by leading year, then descending text).
- */
 export function listAvailableSeasons(
-  templates: SavedTemplate[],
+  records: ShootDayRecord[],
   extraSeasons: string[] = []
 ): string[] {
   const set = new Set<string>();
@@ -285,12 +505,12 @@ export function listAvailableSeasons(
     const trimmed = s.trim();
     if (trimmed) set.add(trimmed);
   }
-  for (const tpl of templates) {
-    set.add(getTemplateSeason(tpl));
+  for (const rec of records) {
+    set.add(getRecordSeasonLabel(rec));
   }
   return Array.from(set).sort((a, b) => {
-    const yearA = Number((/^(\d{4})/.exec(a) ?? [])[1] ?? NaN);
-    const yearB = Number((/^(\d{4})/.exec(b) ?? [])[1] ?? NaN);
+    const yearA = Number((/(\d{4})/.exec(a) ?? [])[1] ?? NaN);
+    const yearB = Number((/(\d{4})/.exec(b) ?? [])[1] ?? NaN);
     if (Number.isFinite(yearA) && Number.isFinite(yearB) && yearA !== yearB) {
       return yearB - yearA;
     }
@@ -300,9 +520,90 @@ export function listAvailableSeasons(
   });
 }
 
+export function sortShootDaysChronologically(records: ShootDayRecord[]): ShootDayRecord[] {
+  return records
+    .map((record, idx) => ({
+      record,
+      idx,
+      time: parseShootDate(record.draft.shootDate || record.updatedAt)?.getTime() ?? null,
+    }))
+    .sort((a, b) => {
+      if (a.time !== null && b.time !== null && a.time !== b.time) {
+        return a.time - b.time;
+      }
+      if (a.time !== null && b.time === null) return -1;
+      if (a.time === null && b.time !== null) return 1;
+      return a.idx - b.idx;
+    })
+    .map((item) => item.record);
+}
+
+export function renameSeasonInRecords(
+  records: ShootDayRecord[],
+  oldLabel: string,
+  newLabel: string
+): ShootDayRecord[] {
+  const from = oldLabel.trim();
+  const to = newLabel.trim();
+  if (!from || !to || from === to) return records;
+  return records.map((rec) =>
+    getRecordSeasonLabel(rec) === from ? { ...rec, seasonLabel: to } : rec
+  );
+}
+
+export function renameSeasonInReleasedMap(
+  releasedBySeason: ReleasedBySeasonMap,
+  oldLabel: string,
+  newLabel: string
+): ReleasedBySeasonMap {
+  const from = oldLabel.trim();
+  const to = newLabel.trim();
+  if (!from || !to || from === to || !(from in releasedBySeason)) {
+    return releasedBySeason;
+  }
+  const next: ReleasedBySeasonMap = { ...releasedBySeason };
+  const moving = next[from] ?? [];
+  delete next[from];
+  if (to in next && Array.isArray(next[to]) && next[to].length > 0) {
+    // Merge entries by species name when renaming into an existing season label
+    const byKey = new Map<string, ReleasedQuarryEntry>();
+    for (const entry of [...next[to], ...moving]) {
+      const key = entry.name.trim().toLowerCase() || entry.id;
+      if (!byKey.has(key)) {
+        byKey.set(key, entry);
+      }
+    }
+    next[to] = Array.from(byKey.values());
+  } else {
+    next[to] = moving;
+  }
+  return next;
+}
+
 /**
- * Converts a season label (e.g. "2026/27") into a filename-safe slug ("2026-27").
+ * Aggregates unique gun names across all saved shoot days, ranked by frequency
+ * then alphabetically, to power instant autocomplete on Log Day.
  */
+export function collectKnownGunNames(records: ShootDayRecord[]): string[] {
+  const counts = new Map<string, { displayName: string; count: number }>();
+  for (const rec of records) {
+    const names = parseGunsList(rec.draft.gunsListRaw);
+    for (const name of names) {
+      const key = name.trim().toLowerCase();
+      if (!key) continue;
+      const existing = counts.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(key, { displayName: name.trim(), count: 1 });
+      }
+    }
+  }
+  return Array.from(counts.values())
+    .sort((a, b) => b.count - a.count || a.displayName.localeCompare(b.displayName))
+    .map((entry) => entry.displayName);
+}
+
 export function slugifySeasonLabel(label: string): string {
   return label
     .trim()
@@ -311,9 +612,6 @@ export function slugifySeasonLabel(label: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-/**
- * Normalizes a shoot date into a stable comparison key (YYYY-MM-DD when parseable).
- */
 export function getDateMatchKey(dateText: string): string | null {
   const trimmed = dateText.trim();
   if (!trimmed) return null;
@@ -327,22 +625,18 @@ export function getDateMatchKey(dateText: string): string | null {
   return `raw:${trimmed.toLowerCase().replace(/\s+/g, ' ')}`;
 }
 
-/**
- * Finds already-saved shoot days that share the same calendar date as `dateText`.
- */
 export function findSavedDaysWithMatchingDate(
-  templates: SavedTemplate[],
-  dateText: string
-): SavedTemplate[] {
+  records: ShootDayRecord[],
+  dateText: string,
+  excludeId?: string | null
+): ShootDayRecord[] {
   const targetKey = getDateMatchKey(dateText);
   if (!targetKey) return [];
-  return templates.filter((tpl) => getDateMatchKey(tpl.draft.eventDate) === targetKey);
+  return records.filter(
+    (rec) => rec.id !== excludeId && getDateMatchKey(rec.draft.shootDate) === targetKey
+  );
 }
 
-/**
- * Parses common human-entered dates (e.g. "Friday, 18 December 2026", "18/12/2026", "2026-12-18")
- * and checks whether the date sits within +/- 2 calendar days of `referenceNow`.
- */
 export function checkDateWithinTwoDays(
   dateText: string,
   referenceNow: Date = new Date()
@@ -353,7 +647,7 @@ export function checkDateWithinTwoDays(
       isWithinTwoDays: false,
       parsed: false,
       diffDays: null,
-      message: 'Date is blank — remember to set today’s shoot date.',
+      message: 'Date is blank — set the shoot date before saving.',
     };
   }
 
@@ -391,14 +685,10 @@ export function checkDateWithinTwoDays(
     isWithinTwoDays: false,
     parsed: true,
     diffDays,
-    message: `Card date is ${direction} (more than 2 days from today).`,
+    message: `Shoot date is ${direction} (more than 2 days from today).`,
   };
 }
 
-/**
- * Compresses an uploaded watermark image file to fit cleanly in localStorage
- * while preserving transparency for PNG/SVG/WebP files.
- */
 export function compressWatermarkImage(file: File, maxDim = 900): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -448,9 +738,6 @@ export function parsePositiveInt(raw: string): number {
   return Math.round(parsed);
 }
 
-/**
- * Formats shot-to-bag ratio to at most 1 decimal place (e.g. 4/1 or 5.5/1).
- */
 export function formatShotRatio(shots: number, totalBag: number): string | null {
   if (shots <= 0 || totalBag <= 0) return null;
   const ratio = shots / totalBag;
@@ -458,10 +745,6 @@ export function formatShotRatio(shots: number, totalBag: number): string | null 
   return `${rounded}/1`;
 }
 
-/**
- * Filters quarry items to positive quantities, sums total bag, and calculates
- * optional shot count & hit average ratio.
- */
 export function computeBagMetrics(
   items: QuarryEntry[],
   shotCountRaw: string,
@@ -493,12 +776,9 @@ export function computeBagMetrics(
   };
 }
 
-/**
- * Aggregates saved shoot cards into an end-of-season summary report.
- */
 export function buildSeasonSummary(
-  templates: SavedTemplate[],
-  seasonLabel?: string,
+  records: ShootDayRecord[],
+  seasonLabel: string,
   releasedEntries: ReleasedQuarryEntry[] = []
 ): SeasonSummaryReport {
   const quarryMap = new Map<string, { displayName: string; total: number; daysRecorded: number }>();
@@ -509,13 +789,13 @@ export function buildSeasonSummary(
   let bagOnCountedDays = 0;
   let countedDaysCount = 0;
 
-  for (const tpl of templates) {
+  for (const record of sortShootDaysChronologically(records)) {
     const metrics = computeBagMetrics(
-      tpl.draft.quarryItems ?? [],
-      tpl.draft.shotCount ?? '',
+      record.draft.quarryItems ?? [],
+      record.draft.shotCount ?? '',
       true
     );
-    const names = parseNamesList(tpl.draft.namesRaw ?? '');
+    const guns = parseGunsList(record.draft.gunsListRaw ?? '');
 
     totalBag += metrics.totalBag;
     if (metrics.numericShots !== null) {
@@ -540,23 +820,21 @@ export function buildSeasonSummary(
     }
 
     days.push({
-      id: tpl.id,
-      title: tpl.draft.eventTitle.trim() || tpl.name || 'Untitled Shoot Day',
-      date: tpl.draft.eventDate.trim() || tpl.updatedAt,
-      location: tpl.draft.locationOrHost.trim(),
-      season: getTemplateSeason(tpl),
+      id: record.id,
+      seasonLabel: getRecordSeasonLabel(record),
+      dayDetails: record.draft.dayDetails.trim(),
+      shootDate: record.draft.shootDate.trim() || record.updatedAt,
       totalBag: metrics.totalBag,
       shots: metrics.numericShots,
       ratioLabel: formatShotRatio(metrics.numericShots ?? 0, metrics.totalBag),
-      gunsCount: names.length,
-      notes: tpl.draft.leftNotes.trim(),
+      gunsCount: guns.length,
+      notes: record.draft.dayNotes.trim(),
       quarrySummary: metrics.visibleItems
         .map((q) => `${q.name.trim()} ${q.numericQty}`)
         .join(', '),
     });
   }
 
-  // Merge released counts by species name (case-insensitive)
   const releasedMap = new Map<string, { displayName: string; released: number }>();
   let totalReleasedSum = 0;
   let hasAnyReleased = false;
@@ -601,26 +879,9 @@ export function buildSeasonSummary(
   const overallReturnPercent =
     totalReleased !== null ? (totalBag / totalReleased) * 100 : null;
 
-  // Sort days chronologically ascending (first day of the season at the top)
-  const sortedDays = days
-    .map((day, idx) => ({
-      day,
-      idx,
-      time: parseShootDate(day.date)?.getTime() ?? null,
-    }))
-    .sort((a, b) => {
-      if (a.time !== null && b.time !== null && a.time !== b.time) {
-        return a.time - b.time;
-      }
-      if (a.time !== null && b.time === null) return -1;
-      if (a.time === null && b.time !== null) return 1;
-      return a.idx - b.idx;
-    })
-    .map((item) => item.day);
-
   return {
-    seasonLabel: seasonLabel?.trim() || undefined,
-    daysCount: templates.length,
+    seasonLabel: seasonLabel.trim(),
+    daysCount: records.length,
     totalBag,
     totalShotsCounted,
     bagOnCountedDays,
@@ -629,7 +890,7 @@ export function buildSeasonSummary(
     totalReleased,
     overallReturnPercent,
     quarryTotals,
-    days: sortedDays,
+    days,
   };
 }
 
@@ -651,7 +912,7 @@ export function buildSeasonSummaryCsv(report: SeasonSummaryReport): string {
 
   lines.push('SEASON SUMMARY');
   if (report.seasonLabel) {
-    lines.push(['Season', report.seasonLabel].map(escapeCsvCell).join(','));
+    lines.push(['Shoot / Season', report.seasonLabel].map(escapeCsvCell).join(','));
   }
   lines.push(['Total Shoot Days', report.daysCount].map(escapeCsvCell).join(','));
   lines.push(['Total Head / Bag', report.totalBag].map(escapeCsvCell).join(','));
@@ -699,17 +960,16 @@ export function buildSeasonSummaryCsv(report: SeasonSummaryReport): string {
 
   lines.push('SHOOT DAYS LEDGER');
   lines.push(
-    ['Season', 'Date', 'Shoot / Estate', 'Location', 'Guns', 'Total Bag', 'Shots', 'Ratio', 'Quarry Breakdown', 'Notes']
+    ['Shoot / Season', 'Date', 'Details', 'Guns', 'Total Bag', 'Shots', 'Ratio', 'Quarry Breakdown', 'Notes']
       .map(escapeCsvCell)
       .join(',')
   );
   for (const d of report.days) {
     lines.push(
       [
-        d.season,
-        d.date,
-        d.title,
-        d.location,
+        d.seasonLabel,
+        d.shootDate,
+        d.dayDetails,
         d.gunsCount,
         d.totalBag,
         d.shots ?? '',
@@ -725,10 +985,7 @@ export function buildSeasonSummaryCsv(report: SeasonSummaryReport): string {
   return lines.join('\r\n');
 }
 
-/**
- * Parses a raw multi-line or comma-separated roster into clean trimmed names.
- */
-export function parseNamesList(raw: string): string[] {
+export function parseGunsList(raw: string): string[] {
   const lines = raw
     .split(/\r?\n|,/)
     .map((entry) => entry.replace(/^\s*\d+[\.\)\-:]\s*/, '').trim())
@@ -766,12 +1023,12 @@ function fisherYatesShuffle<T>(items: T[], rng: () => number): T[] {
   return copy;
 }
 
-export function generatePersonalizedDeck(
-  names: string[],
+export function generatePersonalizedCards(
+  gunNames: string[],
   shuffleSeed: number
-): GeneratedCardCopy[] {
-  return names.map((recipient, idx) => {
-    const others = names.filter((_, otherIdx) => otherIdx !== idx);
+): GeneratedShootCard[] {
+  return gunNames.map((recipient, idx) => {
+    const others = gunNames.filter((_, otherIdx) => otherIdx !== idx);
     const rng = createSeededRng(shuffleSeed + (idx + 1) * 7919);
     const randomizedOthers = fisherYatesShuffle(others, rng);
     return {
@@ -795,7 +1052,7 @@ export function resolvePrintPages(
   totalPages: number
 ): PageRangeResolution {
   if (totalPages <= 0) {
-    return { valid: false, pages: [], error: 'Add at least 1 name to generate cards.' };
+    return { valid: false, pages: [], error: 'Add at least 1 gun name to generate cards.' };
   }
 
   if (mode === 'all') {
@@ -893,7 +1150,7 @@ export function computeAutoFitNamesLayout(
   const paddingXMm = +(6.5 * scaleFactor).toFixed(2);
   const paddingYMm = +(6.5 * scaleFactor).toFixed(2);
   const headerReserveMm = hasHeader ? 10.5 * scaleFactor : 2 * scaleFactor;
-  const footerReserveMm = 4.5 * scaleFactor;
+  const footerReserveMm = 2.5 * scaleFactor;
   const availableHeightMm = spec.panelHeightMm - paddingYMm * 2 - headerReserveMm - footerReserveMm;
   const availableWidthMm = spec.panelWidthMm - paddingXMm * 2;
 

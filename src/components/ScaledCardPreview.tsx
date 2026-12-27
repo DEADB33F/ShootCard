@@ -1,21 +1,21 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import type { CardDraft, GeneratedCardCopy, PaperSpec } from '../types/card';
+import type { GeneratedShootCard, PaperSpec, ShootDayDraft } from '../types/gamebook';
 import { CardSheet } from './CardSheet';
 
 interface ScaledCardPreviewProps {
-  draft: CardDraft;
+  draft: ShootDayDraft;
+  seasonLabel: string;
   spec: PaperSpec;
-  copy: GeneratedCardCopy;
-  totalCopies: number;
+  card: GeneratedShootCard;
 }
 
 const MM_TO_PX = 96 / 25.4;
 
 export const ScaledCardPreview: React.FC<ScaledCardPreviewProps> = ({
   draft,
+  seasonLabel,
   spec,
-  copy,
-  totalCopies,
+  card,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -62,9 +62,9 @@ export const ScaledCardPreview: React.FC<ScaledCardPreviewProps> = ({
         >
           <CardSheet
             draft={draft}
+            seasonLabel={seasonLabel}
             spec={spec}
-            copy={copy}
-            totalCopies={totalCopies}
+            card={card}
             isPrint={false}
           />
         </div>

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import type { SeasonSummaryAppearance } from '../types/card';
-import { getWatermarkFilter, getWatermarkMaskStyle } from '../utils/cardLogic';
+import type { SeasonSummaryAppearance } from '../types/gamebook';
+import { getWatermarkFilter, getWatermarkMaskStyle } from '../utils/gamebookLogic';
 import {
   CustomLibraryGrid,
   SketchPickerGrid,

@@ -15,6 +15,10 @@ export type CardFontStyle = 'editorial' | 'clean';
 
 export type PrintSelectionMode = 'all' | 'single' | 'range';
 
+export type WatermarkTone = 'color' | 'bw' | 'sepia';
+
+export type WorkspaceTab = 'log' | 'cards' | 'summary' | 'settings';
+
 export interface QuarryEntry {
   id: string;
   name: string;
@@ -22,22 +26,19 @@ export interface QuarryEntry {
   note: string;
 }
 
-export interface CardDraft {
-  eventTitle: string;
-  eventDate: string;
-  locationOrHost: string;
-  leftNotes: string;
+export interface ShootDayDraft {
+  shootDate: string;
+  dayDetails: string; // e.g. "Beater's Day", "Family Day", "Day #4"
+  dayNotes: string; // Weather conditions, wind, standout drives, etc.
   quarryItems: QuarryEntry[];
   shotCount: string; // Optional; blank means not counted / hidden
   showShotAverage: boolean;
-  rightHeader: string;
+  gunsHeader: string;
   highlightTopName: boolean;
-  namesRaw: string;
+  gunsListRaw: string;
   paperPreset: PaperPresetId;
   fontStyle: CardFontStyle;
-  showFoldGuideOnPreview: boolean;
-  showFoldGuideInPrint: boolean;
-  showCopyNumber: boolean;
+  showFoldLine: boolean; // Applies to both preview and printout
   leftWatermarkDataUrl: string | null;
   leftWatermarkOpacity: number;
   leftWatermarkFade: number;
@@ -49,20 +50,17 @@ export interface CardDraft {
   rightWatermarkTone: WatermarkTone;
 }
 
-export type WatermarkTone = 'color' | 'bw' | 'sepia';
-
-export interface GeneratedCardCopy {
-  copyNumber: number; // 1-indexed
-  recipientName: string;
-  orderedNames: string[]; // recipientName at index 0, randomized remainder
+export interface ShootDayRecord {
+  id: string;
+  seasonLabel: string; // Single descriptor from top field, e.g. "Vimy Ridge Shoot - 2026/27"
+  updatedAt: string;
+  draft: ShootDayDraft;
 }
 
-export interface SavedTemplate {
-  id: string;
-  name: string;
-  updatedAt: string;
-  season?: string;
-  draft: CardDraft;
+export interface GeneratedShootCard {
+  copyNumber: number; // 1-indexed (used internally for page range selection)
+  recipientName: string;
+  orderedNames: string[]; // recipientName at index 0, randomized remainder
 }
 
 export interface BagMetrics {
@@ -90,10 +88,9 @@ export interface SeasonQuarryTotal {
 
 export interface SeasonDayRow {
   id: string;
-  title: string;
-  date: string;
-  location: string;
-  season: string;
+  seasonLabel: string;
+  dayDetails: string;
+  shootDate: string;
   totalBag: number;
   shots: number | null;
   ratioLabel: string | null;
@@ -103,7 +100,7 @@ export interface SeasonDayRow {
 }
 
 export interface SeasonSummaryReport {
-  seasonLabel?: string;
+  seasonLabel: string;
   daysCount: number;
   totalBag: number;
   totalShotsCounted: number;
@@ -124,4 +121,9 @@ export interface SeasonSummaryAppearance {
   watermarkOpacity: number;
   watermarkFade: number;
   watermarkTone: WatermarkTone;
+}
+
+export interface AppDefaults {
+  defaultPaperPreset: PaperPresetId;
+  defaultQuarryNames: string[];
 }

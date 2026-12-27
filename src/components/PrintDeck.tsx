@@ -1,32 +1,32 @@
 import React from 'react';
-import type { CardDraft, GeneratedCardCopy, PaperSpec } from '../types/card';
+import type { GeneratedShootCard, PaperSpec, ShootDayDraft } from '../types/gamebook';
 import { CardSheet } from './CardSheet';
 
 interface PrintDeckProps {
-  draft: CardDraft;
+  draft: ShootDayDraft;
+  seasonLabel: string;
   spec: PaperSpec;
-  copiesToPrint: GeneratedCardCopy[];
-  totalCopies: number;
+  cardsToPrint: GeneratedShootCard[];
 }
 
 export const PrintDeck: React.FC<PrintDeckProps> = ({
   draft,
+  seasonLabel,
   spec,
-  copiesToPrint,
-  totalCopies,
+  cardsToPrint,
 }) => {
   const pageRule = `@page { size: ${spec.sheetWidthMm}mm ${spec.sheetHeightMm}mm; margin: 0; }`;
 
   return (
     <div className="print-only-container" aria-hidden="true">
       <style>{pageRule}</style>
-      {copiesToPrint.map((copy) => (
+      {cardsToPrint.map((card) => (
         <CardSheet
-          key={`print-${copy.copyNumber}-${copy.recipientName}`}
+          key={`print-${card.copyNumber}-${card.recipientName}`}
           draft={draft}
+          seasonLabel={seasonLabel}
           spec={spec}
-          copy={copy}
-          totalCopies={totalCopies}
+          card={card}
           isPrint={true}
         />
       ))}

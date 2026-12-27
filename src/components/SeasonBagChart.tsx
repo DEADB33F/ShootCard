@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import type { SeasonDayRow } from '../types/card';
-import { parseShootDate } from '../utils/cardLogic';
+import type { SeasonDayRow } from '../types/gamebook';
+import { parseShootDate } from '../utils/gamebookLogic';
 
 interface SeasonBagChartProps {
   days: SeasonDayRow[];
@@ -49,7 +49,7 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
     const indexed = days.map((day, idx) => ({
       day,
       idx,
-      time: parseShootDate(day.date)?.getTime() ?? null,
+      time: parseShootDate(day.shootDate)?.getTime() ?? null,
     }));
     indexed.sort((a, b) => {
       if (a.time !== null && b.time !== null && a.time !== b.time) {
@@ -85,7 +85,7 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
       const y = padTop + plotH - (day.totalBag / yMax) * plotH;
       return {
         day,
-        shortLabel: formatShortAxisDate(day.date),
+        shortLabel: formatShortAxisDate(day.shootDate),
         x: +x.toFixed(1),
         y: +y.toFixed(1),
       };
@@ -135,13 +135,14 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
           <span className="font-medium text-zinc-600">Total bag per shoot day</span>
           {activePoint ? (
             <span className="font-mono text-[11px] font-semibold text-blue-800 tabular-nums">
-              {activePoint.shortLabel} · {activePoint.day.title}: {activePoint.day.totalBag}
+              {activePoint.shortLabel}
+              {activePoint.day.dayDetails ? ` · ${activePoint.day.dayDetails}` : ''}: {activePoint.day.totalBag}
               {activePoint.day.ratioLabel ? ` (${activePoint.day.ratioLabel})` : ''}
             </span>
           ) : (
             <span className="text-[11px] text-zinc-400">
               {sortedDays.length === 1
-                ? 'Save more shoot days to see trends'
+                ? 'Log more shoot days to see trends'
                 : 'Hover or tap a point for details'}
             </span>
           )}
@@ -155,7 +156,6 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
         role="img"
         aria-label="Line chart of total bag each day through the season"
       >
-        {/* Horizontal Gridlines & Y-Axis Ticks */}
         {ticks.map((tick) => {
           const ty = padTop + plotH - (tick / yMax) * plotH;
           return (
@@ -183,10 +183,8 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
           );
         })}
 
-        {/* Area Fill */}
         {areaPath && <path d={areaPath} fill={fillColor} />}
 
-        {/* Trend Line */}
         {points.length >= 2 && (
           <path
             d={linePath}
@@ -198,12 +196,10 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
           />
         )}
 
-        {/* Data Points & Labels */}
         {points.map((pt, idx) => {
           const isHovered = !isPrint && hoveredIdx === idx;
           const showAxisLabel =
             idx === 0 || idx === points.length - 1 || idx % labelStride === 0;
-          // Prevent penultimate label from colliding with the final label
           const hideForEndCollision =
             idx !== points.length - 1 &&
             idx > points.length - 1 - Math.max(1, Math.floor(labelStride * 0.6)) &&
@@ -217,7 +213,6 @@ export const SeasonBagChart: React.FC<SeasonBagChartProps> = ({ days, isPrint = 
               onClick={isPrint ? undefined : () => setHoveredIdx((prev) => (prev === idx ? null : idx))}
               style={isPrint ? undefined : { cursor: 'pointer' }}
             >
-              {/* Larger invisible hit target for touch */}
               {!isPrint && (
                 <circle cx={pt.x} cy={pt.y} r={14} fill="transparent" />
               )}

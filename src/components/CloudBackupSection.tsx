@@ -15,19 +15,19 @@ import {
   DRIVE_BACKUP_FILENAME,
   DriveAuthError,
   type DriveBackupFileMeta,
-  downloadGameCardDriveBackup,
-  findGameCardDriveBackup,
+  downloadGameBookDriveBackup,
+  findGameBookDriveBackup,
   initDriveAuth,
   signInForGoogleDrive,
   signOutGoogleDrive,
-  uploadGameCardDriveBackup,
+  uploadGameBookDriveBackup,
 } from '../utils/googleDrive';
-import type { GameCardBackupPayload } from '../utils/storage';
+import type { GameBookBackupPayload } from '../utils/storage';
 
 interface CloudBackupSectionProps {
   savedCount: number;
-  buildCurrentBackup: () => GameCardBackupPayload;
-  onBackupLoaded: (payload: GameCardBackupPayload) => void;
+  buildCurrentBackup: () => GameBookBackupPayload;
+  onBackupLoaded: (payload: GameBookBackupPayload) => void;
   onExportLocalFile: () => void;
   onImportLocalFile: () => void;
   onNotify: (message: string) => void;
@@ -66,7 +66,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
   const refreshDriveMeta = async (token: string) => {
     setIsCheckingDrive(true);
     try {
-      const meta = await findGameCardDriveBackup(token);
+      const meta = await findGameBookDriveBackup(token);
       setDriveMeta(meta);
     } catch (err) {
       if (err instanceof DriveAuthError) {
@@ -139,13 +139,13 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
     setIsSyncing('save');
     try {
       const payload = buildCurrentBackup();
-      const updatedMeta = await uploadGameCardDriveBackup(
+      const updatedMeta = await uploadGameBookDriveBackup(
         driveToken,
         payload,
         existingFileId
       );
       setDriveMeta(updatedMeta);
-      onNotify(`Saved ${payload.savedTemplates.length} days to Google Drive`);
+      onNotify(`Saved ${payload.shootDays.length} days to Google Drive`);
     } catch (err) {
       if (err instanceof DriveAuthError) {
         setDriveUser(null);
@@ -165,7 +165,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
     setCloudError(null);
     setIsSyncing('save');
     try {
-      const existing = await findGameCardDriveBackup(driveToken);
+      const existing = await findGameBookDriveBackup(driveToken);
       setDriveMeta(existing);
       if (existing) {
         // Explicit confirmation required before overwriting an existing Drive file
@@ -194,13 +194,13 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
     setConfirmOverwrite(null);
     setIsSyncing('load');
     try {
-      const meta = driveMeta ?? (await findGameCardDriveBackup(driveToken));
+      const meta = driveMeta ?? (await findGameBookDriveBackup(driveToken));
       setDriveMeta(meta);
       if (!meta) {
         setCloudError(`No ${DRIVE_BACKUP_FILENAME} backup found in your Google Drive yet.`);
         return;
       }
-      const payload = await downloadGameCardDriveBackup(driveToken, meta.id);
+      const payload = await downloadGameBookDriveBackup(driveToken, meta.id);
       onBackupLoaded(payload);
     } catch (err) {
       if (err instanceof DriveAuthError) {
@@ -221,7 +221,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
     const payload = buildCurrentBackup();
     const json = JSON.stringify(payload, null, 2);
     const dateStamp = new Date().toISOString().slice(0, 10);
-    const filename = `gamecard-backup-${dateStamp}.json`;
+    const filename = `gamebook-backup-${dateStamp}.json`;
 
     try {
       const file = new File([json], filename, { type: 'application/json' });
@@ -231,7 +231,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))
       ) {
         await navigator.share({
-          title: 'GameCard Backup',
+          title: 'GameBook Backup',
           files: [file],
         });
         onNotify('Opened share sheet for iCloud');
