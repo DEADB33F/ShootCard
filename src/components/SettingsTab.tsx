@@ -1,9 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { Monitor, Moon, RefreshCw, RotateCcw, Sun } from 'lucide-react';
 import type { UpdateCheckStatus } from '../hooks/useAppUpdater';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
-import type { AppDefaults, PaperPresetId, ThemeMode } from '../types/gamebook';
-import { PAPER_SPECS } from '../utils/gamebookLogic';
+import type { ThemeMode } from '../types/gamebook';
 import type { GameBookBackupPayload } from '../utils/storage';
 import { CloudBackupSection } from './CloudBackupSection';
 import { PWAInstallButton } from './PWAStatus';
@@ -12,8 +11,6 @@ interface SettingsTabProps {
   themeMode: ThemeMode;
   onChangeThemeMode: (mode: ThemeMode) => void;
   savedDaysCount: number;
-  appDefaults: AppDefaults;
-  onChangeAppDefaults: (updater: (prev: AppDefaults) => AppDefaults) => void;
   buildCurrentBackup: () => GameBookBackupPayload;
   pendingBackup: GameBookBackupPayload | null;
   backupError: string | null;
@@ -48,8 +45,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   themeMode,
   onChangeThemeMode,
   savedDaysCount,
-  appDefaults,
-  onChangeAppDefaults,
   buildCurrentBackup,
   pendingBackup,
   backupError,
@@ -70,23 +65,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   pwaInstall,
 }) => {
   const backupInputRef = useRef<HTMLInputElement | null>(null);
-  const [quarryText, setQuarryText] = useState(() =>
-    appDefaults.defaultQuarryNames.join(', ')
-  );
-
-  const commitDefaultQuarry = () => {
-    const parsed = quarryText
-      .split(/,|\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (parsed.length === 0) return;
-    onChangeAppDefaults((prev) => ({
-      ...prev,
-      defaultQuarryNames: parsed,
-    }));
-    setQuarryText(parsed.join(', '));
-    onNotify('Updated default quarry list');
-  };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -133,7 +111,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           Backup, Restore & Sync
         </h2>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Sync your shgamebook across devices or export a local backup file.
+          Sync your gamebook across devices or export a local backup file.
         </p>
 
         <input
@@ -197,68 +175,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
           </div>
         )}
-      </section>
-
-      {/* New Day Defaults */}
-      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="border-b border-zinc-200 pb-3 dark:border-zinc-800">
-          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            New Day Defaults
-          </h2>
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Used whenever you start a new blank shoot day.
-          </p>
-        </div>
-
-        <div>
-          <label
-            htmlFor="default-paper-select"
-            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-          >
-            Default Card Stock
-          </label>
-          <select
-            id="default-paper-select"
-            value={appDefaults.defaultPaperPreset}
-            onChange={(e) => {
-              const next = e.target.value as PaperPresetId;
-              onChangeAppDefaults((prev) => ({ ...prev, defaultPaperPreset: next }));
-            }}
-            className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none sm:max-w-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-blue-500"
-          >
-            {(Object.keys(PAPER_SPECS) as PaperPresetId[]).map((presetKey) => (
-              <option key={presetKey} value={presetKey}>
-                {PAPER_SPECS[presetKey].label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="default-quarry-input"
-            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-          >
-            Default Quarry Rows
-          </label>
-          <input
-            id="default-quarry-input"
-            type="text"
-            value={quarryText}
-            onChange={(e) => setQuarryText(e.target.value)}
-            onBlur={commitDefaultQuarry}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.currentTarget.blur();
-              }
-            }}
-            placeholder="Pheasants, Partridge, Duck, Woodcock, Various"
-            className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
-          />
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Separate species with commas. Saved automatically when you leave the field.
-          </p>
-        </div>
       </section>
 
       {/* App Tools */}

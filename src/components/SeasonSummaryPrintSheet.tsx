@@ -214,28 +214,108 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
           </div>
         )}
 
-        {/* 50/50 Split: Daily Bag Trend + Quarry Totals */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '12px',
-            alignItems: 'start',
-            marginBottom: '16px',
-            breakInside: 'avoid',
-            pageBreakInside: 'avoid',
-          }}
-        >
-          <div>
-            <h2 style={{ fontSize: '11.5px', fontWeight: 700, margin: '0 0 5px' }}>
-              Daily Bag Trend
-            </h2>
-            {report.days.length > 0 && (
+        {/* Daily Bag Trend (4+ days) + Quarry Totals */}
+        {report.days.length >= 4 ? (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '12px',
+              alignItems: 'start',
+              marginBottom: '16px',
+              breakInside: 'avoid',
+              pageBreakInside: 'avoid',
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: '11.5px', fontWeight: 700, margin: '0 0 5px' }}>
+                Daily Bag Trend
+              </h2>
               <SeasonBagChart days={report.days} isPrint compact />
-            )}
-          </div>
+            </div>
 
-          <div>
+            <div>
+              <h2 style={{ fontSize: '11.5px', fontWeight: 700, margin: '0 0 5px' }}>
+                Quarry Totals
+              </h2>
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: '10px',
+                  border: '1px solid #D4D4D8',
+                }}
+              >
+                <thead>
+                  <tr
+                    style={{
+                      borderBottom: '1px solid #18181B',
+                      textAlign: 'left',
+                      backgroundColor: '#F4F4F5',
+                    }}
+                  >
+                    <th style={{ padding: '5px 6px' }}>Quarry</th>
+                    <th style={{ padding: '5px 4px', textAlign: 'right' }}>Days</th>
+                    <th style={{ padding: '5px 6px', textAlign: 'right' }}>Shot</th>
+                    {hasReleased && (
+                      <>
+                        <th style={{ padding: '5px 4px', textAlign: 'right' }}>Rel.</th>
+                        <th style={{ padding: '5px 6px', textAlign: 'right' }}>Ret.</th>
+                      </>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.quarryTotals.map((q) => (
+                    <tr key={q.name} style={{ borderBottom: '1px solid #E4E4E7' }}>
+                      <td style={{ padding: '4.5px 6px', fontWeight: 600 }}>{q.name}</td>
+                      <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                        {q.daysRecorded}
+                      </td>
+                      <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                        {q.total}
+                      </td>
+                      {hasReleased && (
+                        <>
+                          <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)', color: '#3F3F46' }}>
+                            {q.released !== null ? q.released : '—'}
+                          </td>
+                          <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                            {formatReturnPercent(q.returnPercent) ?? '—'}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                  {hasReleased && (
+                    <tr style={{ borderTop: '1px solid #18181B', fontWeight: 700, backgroundColor: '#F4F4F5' }}>
+                      <td style={{ padding: '4.5px 6px' }}>Total</td>
+                      <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                        {report.daysCount}
+                      </td>
+                      <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                        {report.totalBag}
+                      </td>
+                      <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                        {report.totalReleased}
+                      </td>
+                      <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                        {formatReturnPercent(report.overallReturnPercent) ?? '—'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              marginBottom: '16px',
+              breakInside: 'avoid',
+              pageBreakInside: 'avoid',
+            }}
+          >
             <h2 style={{ fontSize: '11.5px', fontWeight: 700, margin: '0 0 5px' }}>
               Quarry Totals
             </h2>
@@ -255,13 +335,13 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
                     backgroundColor: '#F4F4F5',
                   }}
                 >
-                  <th style={{ padding: '5px 6px' }}>Quarry</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Days</th>
-                  <th style={{ padding: '5px 6px', textAlign: 'right' }}>Shot</th>
+                  <th style={{ padding: '5px 8px' }}>Quarry</th>
+                  <th style={{ padding: '5px 6px', textAlign: 'right' }}>Days</th>
+                  <th style={{ padding: '5px 8px', textAlign: 'right' }}>Shot</th>
                   {hasReleased && (
                     <>
-                      <th style={{ padding: '5px 4px', textAlign: 'right' }}>Rel.</th>
-                      <th style={{ padding: '5px 6px', textAlign: 'right' }}>Ret.</th>
+                      <th style={{ padding: '5px 6px', textAlign: 'right' }}>Rel.</th>
+                      <th style={{ padding: '5px 8px', textAlign: 'right' }}>Ret.</th>
                     </>
                   )}
                 </tr>
@@ -269,19 +349,19 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
               <tbody>
                 {report.quarryTotals.map((q) => (
                   <tr key={q.name} style={{ borderBottom: '1px solid #E4E4E7' }}>
-                    <td style={{ padding: '4.5px 6px', fontWeight: 600 }}>{q.name}</td>
-                    <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                    <td style={{ padding: '4.5px 8px', fontWeight: 600 }}>{q.name}</td>
+                    <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
                       {q.daysRecorded}
                     </td>
-                    <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                    <td style={{ padding: '4.5px 8px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
                       {q.total}
                     </td>
                     {hasReleased && (
                       <>
-                        <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)', color: '#3F3F46' }}>
+                        <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)', color: '#3F3F46' }}>
                           {q.released !== null ? q.released : '—'}
                         </td>
-                        <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                        <td style={{ padding: '4.5px 8px', textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                           {formatReturnPercent(q.returnPercent) ?? '—'}
                         </td>
                       </>
@@ -290,17 +370,17 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
                 ))}
                 {hasReleased && (
                   <tr style={{ borderTop: '1px solid #18181B', fontWeight: 700, backgroundColor: '#F4F4F5' }}>
-                    <td style={{ padding: '4.5px 6px' }}>Total</td>
-                    <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                    <td style={{ padding: '4.5px 8px' }}>Total</td>
+                    <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
                       {report.daysCount}
                     </td>
-                    <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                    <td style={{ padding: '4.5px 8px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
                       {report.totalBag}
                     </td>
-                    <td style={{ padding: '4.5px 4px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                    <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
                       {report.totalReleased}
                     </td>
-                    <td style={{ padding: '4.5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                    <td style={{ padding: '4.5px 8px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
                       {formatReturnPercent(report.overallReturnPercent) ?? '—'}
                     </td>
                   </tr>
@@ -308,7 +388,7 @@ export const SeasonSummaryPrintSheet: React.FC<SeasonSummaryPrintSheetProps> = (
               </tbody>
             </table>
           </div>
-        </div>
+        )}
 
         {/* Shoot Days Ledger */}
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px' }}>

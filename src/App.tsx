@@ -25,7 +25,6 @@ import { SeasonSummaryTab } from './components/SeasonSummaryTab';
 import { SettingsTab } from './components/SettingsTab';
 import { ShootCardsTab } from './components/ShootCardsTab';
 import type {
-  AppDefaults,
   PrintSelectionMode,
   RegularGunsBySeasonMap,
   ReleasedBySeasonMap,
@@ -40,10 +39,11 @@ import type {
 import {
   buildSeasonSummary,
   collectKnownGunNames,
-  createBlankShootDayDraft,
-  DEFAULT_APP_DEFAULTS,
+  createNextDayDraft,
   DEFAULT_SEASON_SUMMARY_APPEARANCE,
   DEFAULT_SHOOT_DAY_DRAFT,
+  findMostRecentDay,
+  findMostRecentGunsList,
   findSavedDaysWithMatchingDate,
   generatePersonalizedCards,
   getCurrentSeason,
@@ -55,7 +55,6 @@ import {
   renameSeasonInRegularGunsMap,
   renameSeasonInReleasedMap,
   resolvePrintPages,
-  sanitizeAppDefaults,
   sanitizeSeasonAppearance,
   sanitizeShootDayDraft,
   sanitizeShootDayRecords,
@@ -110,9 +109,8 @@ export default function App() {
     DEFAULT_SEASON_SUMMARY_APPEARANCE
   );
 
-  // App defaults, theme & backup state
+  // Theme & backup state
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadInitialThemeMode);
-  const [appDefaults, setAppDefaults] = useState<AppDefaults>(DEFAULT_APP_DEFAULTS);
   const [duplicateMatches, setDuplicateMatches] = useState<ShootDayRecord[]>([]);
   const [pendingBackup, setPendingBackup] = useState<GameBookBackupPayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
@@ -202,7 +200,6 @@ export default function App() {
         storedReleased,
         storedRegularGuns,
         storedSummaryAppearance,
-        storedDefaults,
         storedThemeMode,
       ] = await Promise.all([
         idbGet<unknown>(STORAGE_KEYS.DRAFT),
@@ -212,7 +209,6 @@ export default function App() {
         idbGet<unknown>(STORAGE_KEYS.RELEASED_BIRDS),
         idbGet<unknown>(STORAGE_KEYS.REGULAR_GUNS),
         idbGet<unknown>(STORAGE_KEYS.SEASON_APPEARANCE),
-        idbGet<unknown>(STORAGE_KEYS.APP_DEFAULTS),
         idbGet<string>(STORAGE_KEYS.THEME_MODE),
       ]);
       if (!active) return;
@@ -246,9 +242,6 @@ export default function App() {
       }
       if (storedSummaryAppearance !== undefined) {
         setSummaryAppearance(sanitizeSeasonAppearance(storedSummaryAppearance));
-      }
-      if (storedDefaults !== undefined) {
-        setAppDefaults(sanitizeAppDefaults(storedDefaults));
       }
       if (storedThemeMode !== undefined) {
         setThemeMode(sanitizeThemeMode(storedThemeMode));
@@ -307,11 +300,6 @@ export default function App() {
 
   useEffect(() => {
     if (!storageReadyRef.current) return;
-    void idbSet(STORAGE_KEYS.APP_DEFAULTS, appDefaults);
-  }, [appDefaults]);
-
-  useEffect(() => {
-    if (!storageReadyRef.current) return;
     void idbSet(STORAGE_KEYS.THEME_MODE, themeMode);
   }, [themeMode]);
 
@@ -351,6 +339,10 @@ export default function App() {
   const isViewingMostRecentSeason = activeSeasonIndex <= 0;
 
   const knownGunNames = useMemo(() => collectKnownGunNames(shootDays), [shootDays]);
+  const previousDayGuns = useMemo(
+    () => findMostRecentGunsList(shootDays, activeSeasonLabel),
+    [shootDays, activeSeasonLabel]
+  );
   const parsedGuns = useMemo(() => parseGunsList(draft.gunsListRaw), [draft.gunsListRaw]);
   const spec = PAPER_SPECS[draft.paperPreset];
 
@@ -513,9 +505,10 @@ export default function App() {
       candidate = `${base} (${suffix})`;
       suffix += 1;
     }
+    const templateDay = findMostRecentDay(shootDays, candidate);
     setActiveSeasonLabel(candidate);
     setSummaryAppearance((prev) => (prev.headerTitle ? { ...prev, headerTitle: '' } : prev));
-    setDraft(createBlankShootDayDraft(appDefaults));
+    setDraft(createNextDayDraft(templateDay));
     setEditingDayId(null);
     setPreviewIndex(0);
     setActiveTab('log');
@@ -542,7 +535,8 @@ export default function App() {
   };
 
   const handleNewBlankDay = () => {
-    setDraft(createBlankShootDayDraft(appDefaults));
+    const templateDay = findMostRecentDay(shootDays, activeSeasonLabel);
+    setDraft(createNextDayDraft(templateDay));
     setEditingDayId(null);
     setPreviewIndex(0);
     setSaveNotice('Ready for a new shoot day');
@@ -1104,6 +1098,7 @@ export default function App() {
               parsedGuns={parsedGuns}
               knownGunNames={knownGunNames}
               regularGuns={currentSeasonRegularGuns}
+              previousDayGuns={previousDayGuns}
               activeSeasonLabel={activeSeasonLabel}
               seasonDays={seasonDays}
               editingDayId={editingDayId}
@@ -1171,8 +1166,6 @@ export default function App() {
               themeMode={themeMode}
               onChangeThemeMode={setThemeMode}
               savedDaysCount={shootDays.length}
-              appDefaults={appDefaults}
-              onChangeAppDefaults={setAppDefaults}
               buildCurrentBackup={() =>
                 buildBackupPayload(
                   draft,

@@ -128,8 +128,3 @@ export interface SeasonSummaryAppearance {
   watermarkTone: WatermarkTone;
   showRegularGunsOnPrint: boolean;
 }
-
-export interface AppDefaults {
-  defaultPaperPreset: PaperPresetId;
-  defaultQuarryNames: string[];
-}

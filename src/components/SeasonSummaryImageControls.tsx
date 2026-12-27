@@ -93,7 +93,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
         className="hidden"
       />
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-1">
         {/* Header Image Slot (no opacity or edge fade sliders) */}
         <div
           ref={headerSectionRef}
@@ -131,7 +131,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                   }}
                 />
               </div>
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <ToneToggleGroup
                   value={appearance.headerImageTone}
                   onChange={(tone) =>
@@ -237,7 +237,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                   }}
                 />
               </div>
-              <div className="flex-1 space-y-2.5">
+              <div className="min-w-0 flex-1 space-y-2.5">
                 <div>
                   <div className="flex items-center justify-between text-xs">
                     <label

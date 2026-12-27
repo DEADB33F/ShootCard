@@ -1,5 +1,4 @@
 import type {
-  AppDefaults,
   BagMetrics,
   GeneratedShootCard,
   PaperPresetId,
@@ -42,10 +41,7 @@ export const PAPER_SPECS: Record<PaperPresetId, PaperSpec> = {
   },
 };
 
-export const DEFAULT_APP_DEFAULTS: AppDefaults = {
-  defaultPaperPreset: 'a6',
-  defaultQuarryNames: ['Pheasants', 'Partridge', 'Duck', 'Woodcock', 'Various'],
-};
+const STARTER_QUARRY_NAMES = ['Pheasants', 'Partridge', 'Duck', 'Woodcock', 'Various'];
 
 export const DEFAULT_SHOOT_DAY_DRAFT: ShootDayDraft = {
   shootDate: '',
@@ -104,26 +100,50 @@ export function sanitizeThemeMode(input: unknown): ThemeMode {
   return 'auto';
 }
 
-export function createBlankShootDayDraft(defaults: AppDefaults = DEFAULT_APP_DEFAULTS): ShootDayDraft {
+/**
+ * Builds a fresh shoot-day draft carrying over all card, layout, watermark,
+ * and quarry species settings from the given template day (or built-in starter
+ * defaults when no saved days exist yet). Date is set to today and day-specific
+ * values (details, quarry counts/notes, shot count, day notes, gun names) are cleared.
+ */
+export function createNextDayDraft(templateDay?: ShootDayRecord | null): ShootDayDraft {
+  const source = templateDay ? templateDay.draft : DEFAULT_SHOOT_DAY_DRAFT;
   const quarryNames =
-    defaults.defaultQuarryNames.length > 0
-      ? defaults.defaultQuarryNames
-      : DEFAULT_APP_DEFAULTS.defaultQuarryNames;
+    templateDay && templateDay.draft.quarryItems.length > 0
+      ? templateDay.draft.quarryItems
+          .map((q) => q.name.trim())
+          .filter(Boolean)
+      : STARTER_QUARRY_NAMES;
+  const finalNames = quarryNames.length > 0 ? quarryNames : STARTER_QUARRY_NAMES;
   const nowId = Date.now();
+
   return {
-    ...DEFAULT_SHOOT_DAY_DRAFT,
     shootDate: formatTodayShootDate(),
     dayDetails: '',
     dayNotes: '',
-    quarryItems: quarryNames.map((name, idx) => ({
+    quarryItems: finalNames.map((name, idx) => ({
       id: `q-${nowId}-${idx}`,
       name,
       quantity: '',
       note: '',
     })),
     shotCount: '',
+    showShotAverage: source.showShotAverage,
+    gunsHeader: source.gunsHeader,
+    highlightTopName: source.highlightTopName,
     gunsListRaw: '',
-    paperPreset: defaults.defaultPaperPreset,
+    paperPreset: source.paperPreset,
+    fontStyle: source.fontStyle,
+    showFoldLine: source.showFoldLine,
+    leftWatermarkDataUrl: source.leftWatermarkDataUrl,
+    leftWatermarkOpacity: source.leftWatermarkOpacity,
+    leftWatermarkFade: source.leftWatermarkFade,
+    leftWatermarkTone: source.leftWatermarkTone,
+    useSameWatermarkOnBoth: source.useSameWatermarkOnBoth,
+    rightWatermarkDataUrl: source.rightWatermarkDataUrl,
+    rightWatermarkOpacity: source.rightWatermarkOpacity,
+    rightWatermarkFade: source.rightWatermarkFade,
+    rightWatermarkTone: source.rightWatermarkTone,
   };
 }
 
@@ -281,23 +301,6 @@ export function sanitizeShootDayRecords(input: unknown): ShootDayRecord[] {
     });
   }
   return results;
-}
-
-export function sanitizeAppDefaults(input: unknown): AppDefaults {
-  if (!input || typeof input !== 'object') return DEFAULT_APP_DEFAULTS;
-  const raw = input as Partial<AppDefaults>;
-  const quarryList = Array.isArray(raw.defaultQuarryNames)
-    ? raw.defaultQuarryNames
-        .filter((s): s is string => typeof s === 'string')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : DEFAULT_APP_DEFAULTS.defaultQuarryNames;
-
-  return {
-    defaultPaperPreset: normalizePaperPreset(raw.defaultPaperPreset),
-    defaultQuarryNames:
-      quarryList.length > 0 ? quarryList : DEFAULT_APP_DEFAULTS.defaultQuarryNames,
-  };
 }
 
 export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearance {
@@ -502,6 +505,66 @@ export function sortShootDaysChronologically(records: ShootDayRecord[]): ShootDa
     .map((item) => item.record);
 }
 
+/**
+ * Returns the most recent saved day in the active season (chronologically last),
+ * or if the active season has no saved days yet, the most recent day from earlier seasons.
+ */
+export function findMostRecentDay(
+  allRecords: ShootDayRecord[],
+  activeSeasonLabel: string
+): ShootDayRecord | null {
+  if (allRecords.length === 0) return null;
+  const targetSeason = activeSeasonLabel.trim();
+  const inSeason = sortShootDaysChronologically(
+    allRecords.filter((rec) => getRecordSeasonLabel(rec) === targetSeason)
+  );
+  if (inSeason.length > 0) {
+    return inSeason[inSeason.length - 1];
+  }
+  const seasons = listAvailableSeasons(allRecords);
+  for (const season of seasons) {
+    if (season === targetSeason) continue;
+    const days = sortShootDaysChronologically(
+      allRecords.filter((rec) => getRecordSeasonLabel(rec) === season)
+    );
+    if (days.length > 0) {
+      return days[days.length - 1];
+    }
+  }
+  return null;
+}
+
+/**
+ * Returns the guns list from the most recent saved day that has at least one gun name,
+ * checking the active season first and falling back to earlier seasons.
+ */
+export function findMostRecentGunsList(
+  allRecords: ShootDayRecord[],
+  activeSeasonLabel: string
+): string[] {
+  if (allRecords.length === 0) return [];
+  const targetSeason = activeSeasonLabel.trim();
+  const inSeason = sortShootDaysChronologically(
+    allRecords.filter((rec) => getRecordSeasonLabel(rec) === targetSeason)
+  );
+  for (let i = inSeason.length - 1; i >= 0; i--) {
+    const names = parseGunsList(inSeason[i].draft.gunsListRaw);
+    if (names.length > 0) return names;
+  }
+  const seasons = listAvailableSeasons(allRecords);
+  for (const season of seasons) {
+    if (season === targetSeason) continue;
+    const days = sortShootDaysChronologically(
+      allRecords.filter((rec) => getRecordSeasonLabel(rec) === season)
+    );
+    for (let i = days.length - 1; i >= 0; i--) {
+      const names = parseGunsList(days[i].draft.gunsListRaw);
+      if (names.length > 0) return names;
+    }
+  }
+  return [];
+}
+
 export function renameSeasonInRecords(
   records: ShootDayRecord[],
   oldLabel: string,
@@ -641,7 +704,7 @@ export function checkDateWithinTwoDays(
       isWithinTwoDays: false,
       parsed: false,
       diffDays: null,
-      message: 'Date is blank — set the shoot date before saving.',
+      message: 'Date is blank — set a date before saving.',
     };
   }
 
@@ -651,7 +714,7 @@ export function checkDateWithinTwoDays(
       isWithinTwoDays: false,
       parsed: false,
       diffDays: null,
-      message: 'Could not verify if this date is within 2 days of today.',
+      message: 'Could not verify date format.',
     };
   }
 
@@ -679,7 +742,7 @@ export function checkDateWithinTwoDays(
     isWithinTwoDays: false,
     parsed: true,
     diffDays,
-    message: `Shoot date is ${direction}.`,
+    message: `Date is ${direction}.`,
   };
 }
 
@@ -1046,7 +1109,7 @@ export function resolvePrintPages(
   totalPages: number
 ): PageRangeResolution {
   if (totalPages <= 0) {
-    return { valid: false, pages: [], error: 'Add at least 1 gun name to generate cards.' };
+    return { valid: false, pages: [], error: 'Add at least 1 name to generate cards.' };
   }
 
   if (mode === 'all') {
