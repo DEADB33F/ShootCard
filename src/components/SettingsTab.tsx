@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Monitor, Moon, RefreshCw, RotateCcw, Sun } from 'lucide-react';
+import { HelpCircle, Monitor, Moon, RefreshCw, RotateCcw, Sun } from 'lucide-react';
 import type { UpdateCheckStatus } from '../hooks/useAppUpdater';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { ThemeMode } from '../types/gamebook';
@@ -20,6 +20,7 @@ interface SettingsTabProps {
   onApplyBackup: (mode: 'merge' | 'replace') => void;
   onCancelPendingBackup: () => void;
   onResetSampleDay: () => void;
+  onRestartTutorial: () => void;
   onNotify: (msg: string) => void;
   needRefresh: boolean;
   updateCheckStatus: UpdateCheckStatus;
@@ -54,6 +55,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onApplyBackup,
   onCancelPendingBackup,
   onResetSampleDay,
+  onRestartTutorial,
   onNotify,
   needRefresh,
   updateCheckStatus,
@@ -186,6 +188,25 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Guided Tutorial
+            </span>
+            <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+              Walk through naming a season, logging a day, cards, and summary stats.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onRestartTutorial}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+          >
+            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            Restart Tutorial
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
           <div>
             <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
               Load Sample Shoot Day

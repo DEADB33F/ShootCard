@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import darkModeCircleIcon from './assets/images/gamecard-icon-120-circle.png';
 import {
+  AlertTriangle,
   BarChart3,
   BookmarkPlus,
   Check,
@@ -9,13 +10,21 @@ import {
   ChevronRight,
   ClipboardList,
   Download,
+  Pencil,
   Plus,
   Printer,
   Settings,
+  X,
 } from 'lucide-react';
 import { DuplicateDateModal } from './components/DuplicateDateModal';
 import { WATERMARK_PRESETS } from './components/ImagePickerParts';
 import { LogDayTab } from './components/LogDayTab';
+import { TUTORIAL_STEPS } from './components/tutorialSteps';
+import {
+  TutorialCleanupModal,
+  TutorialOverlay,
+  TutorialWelcomeModal,
+} from './components/TutorialWizard';
 import { AppUpdateBanner, OfflineIndicator } from './components/PWAStatus';
 import { useAppUpdater } from './hooks/useAppUpdater';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -45,6 +54,7 @@ import {
   findMostRecentDay,
   findMostRecentGunsList,
   findSavedDaysWithMatchingDate,
+  formatTodayShootDate,
   generatePersonalizedCards,
   getCurrentSeason,
   getRecordSeasonLabel,
@@ -85,8 +95,10 @@ export default function App() {
   const [shootDays, setShootDays] = useState<ShootDayRecord[]>([]);
   const [draft, setDraft] = useState<ShootDayDraft>(DEFAULT_SHOOT_DAY_DRAFT);
   const [editingDayId, setEditingDayId] = useState<string | null>(null);
-  const [activeSeasonLabel, setActiveSeasonLabel] = useState<string>(() => getCurrentSeason());
-  const [seasonInputText, setSeasonInputText] = useState<string>(activeSeasonLabel);
+  const [activeSeasonLabel, setActiveSeasonLabel] = useState<string>('');
+  const [seasonInputText, setSeasonInputText] = useState<string>('');
+  const [isEditingSeasonName, setIsEditingSeasonName] = useState<boolean>(false);
+  const [seasonNameWarning, setSeasonNameWarning] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('log');
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -117,6 +129,23 @@ export default function App() {
 
   const [seasonDropdownOpen, setSeasonDropdownOpen] = useState(false);
   const seasonPickerRef = React.useRef<HTMLDivElement | null>(null);
+  const seasonInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Tutorial wizard state
+  const [tutorialPhase, setTutorialPhase] = useState<'idle' | 'welcome' | 'running' | 'cleanup'>(
+    'idle'
+  );
+  const [tutorialStepIndex, setTutorialStepIndex] = useState<number>(0);
+  const [tutorialSampleDayId, setTutorialSampleDayId] = useState<string | null>(null);
+  const [tutorialHasSeededSample, setTutorialHasSeededSample] = useState<boolean>(false);
+  const [tutorialEndedBySkip, setTutorialEndedBySkip] = useState<boolean>(false);
+  const [tutorialNotice, setTutorialNotice] = useState<string | null>(null);
+  const tutorialSnapshotRef = React.useRef<{
+    hadExistingData: boolean;
+    draft: ShootDayDraft;
+    activeSeasonLabel: string;
+    editingDayId: string | null;
+  } | null>(null);
 
   const storageReadyRef = React.useRef<boolean>(false);
   const isPrintingRef = React.useRef<boolean>(false);
@@ -248,6 +277,17 @@ export default function App() {
       }
 
       storageReadyRef.current = true;
+
+      // Prompt brand-new users once after hydration completes
+      let storedTutorialStatus: string | null = null;
+      try {
+        storedTutorialStatus = localStorage.getItem(STORAGE_KEYS.TUTORIAL_STATUS);
+      } catch {
+        // Ignore storage read errors
+      }
+      if (!storedTutorialStatus && loadedDays.length === 0) {
+        setTutorialPhase('welcome');
+      }
     })();
     return () => {
       active = false;
@@ -315,20 +355,31 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [saveNotice]);
 
+  useEffect(() => {
+    if (!tutorialNotice) return;
+    const timer = window.setTimeout(() => setTutorialNotice(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [tutorialNotice]);
+
+  const seasonPlaceholder = useMemo(() => `Estate Name - ${getCurrentSeason()}`, []);
+
   // Derived collections
   const savedSeasons = useMemo(() => listAvailableSeasons(shootDays), [shootDays]);
   const isCurrentSeasonUnsaved = useMemo(
-    () => !shootDays.some((day) => getRecordSeasonLabel(day) === activeSeasonLabel),
+    () =>
+      !activeSeasonLabel.trim() ||
+      !shootDays.some((day) => getRecordSeasonLabel(day) === activeSeasonLabel),
     [shootDays, activeSeasonLabel]
   );
   const availableSeasons = useMemo(() => {
-    if (activeSeasonLabel.trim() && isCurrentSeasonUnsaved) {
+    if (isCurrentSeasonUnsaved) {
       return [activeSeasonLabel, ...savedSeasons];
     }
     return savedSeasons;
   }, [savedSeasons, activeSeasonLabel, isCurrentSeasonUnsaved]);
 
   const seasonDays = useMemo(() => {
+    if (!activeSeasonLabel.trim()) return [];
     const matching = shootDays.filter(
       (day) => getRecordSeasonLabel(day) === activeSeasonLabel
     );
@@ -424,24 +475,65 @@ export default function App() {
     [regularGunsBySeason, activeSeasonLabel]
   );
 
+  // Focus the season name input whenever edit mode is activated
+  const focusSeasonInput = (selectAll = false) => {
+    window.requestAnimationFrame(() => {
+      const el = seasonInputRef.current;
+      if (!el) return;
+      el.focus();
+      if (selectAll) el.select();
+    });
+  };
+
+  const handleBeginSeasonEdit = () => {
+    setSeasonDropdownOpen(false);
+    setSeasonInputText(activeSeasonLabel);
+    setSeasonNameWarning(null);
+    setIsEditingSeasonName(true);
+    focusSeasonInput(true);
+  };
+
+  const handleCancelSeasonEdit = () => {
+    setSeasonInputText(activeSeasonLabel);
+    setIsEditingSeasonName(false);
+    if (activeSeasonLabel.trim()) {
+      setSeasonNameWarning(null);
+    }
+  };
+
   // Season descriptor commit with cascade rename across linked days, released birds & regular guns
-  const commitSeasonLabelEdit = (rawValue: string) => {
+  const commitSeasonLabelEdit = (rawValue: string): string | null => {
     const nextLabel = rawValue.trim();
     const prevLabel = activeSeasonLabel.trim();
     if (!nextLabel) {
-      setSeasonInputText(prevLabel);
-      return;
+      // Never wipe out a saved season name; leave brand-new unsaved season blank
+      if (prevLabel) {
+        setSeasonInputText(prevLabel);
+        setIsEditingSeasonName(false);
+        return prevLabel;
+      }
+      setSeasonInputText('');
+      setActiveSeasonLabel('');
+      return null;
     }
-    if (nextLabel === prevLabel) return;
 
-    const matchingCount = shootDays.filter(
-      (day) => getRecordSeasonLabel(day) === prevLabel
-    ).length;
+    setSeasonNameWarning(null);
+    setIsEditingSeasonName(false);
+
+    if (nextLabel === prevLabel) {
+      setSeasonInputText(nextLabel);
+      return nextLabel;
+    }
+
+    const matchingCount = prevLabel
+      ? shootDays.filter((day) => getRecordSeasonLabel(day) === prevLabel).length
+      : 0;
 
     if (
-      matchingCount > 0 ||
-      prevLabel in releasedBySeason ||
-      prevLabel in regularGunsBySeason
+      prevLabel &&
+      (matchingCount > 0 ||
+        prevLabel in releasedBySeason ||
+        prevLabel in regularGunsBySeason)
     ) {
       setShootDays((prev) => renameSeasonInRecords(prev, prevLabel, nextLabel));
       setReleasedBySeason((prev) => renameSeasonInReleasedMap(prev, prevLabel, nextLabel));
@@ -452,27 +544,54 @@ export default function App() {
         prev.headerTitle === prevLabel ? { ...prev, headerTitle: nextLabel } : prev
       );
       setActiveSeasonLabel(nextLabel);
+      setSeasonInputText(nextLabel);
       setSaveNotice(
         matchingCount > 0
           ? `Renamed season across ${matchingCount} ${matchingCount === 1 ? 'day' : 'days'}`
           : `Renamed season to "${nextLabel}"`
       );
-      return;
+      return nextLabel;
     }
 
     setSummaryAppearance((prev) =>
       prev.headerTitle === prevLabel ? { ...prev, headerTitle: nextLabel } : prev
     );
     setActiveSeasonLabel(nextLabel);
+    setSeasonInputText(nextLabel);
+    return nextLabel;
+  };
+
+  const resolveSeasonNameForSave = (): string | null => {
+    const candidate = (isEditingSeasonName ? seasonInputText : activeSeasonLabel).trim();
+    if (!candidate) {
+      setSeasonNameWarning('Please enter a shoot / season name before saving this day.');
+      setIsEditingSeasonName(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      focusSeasonInput(false);
+      return null;
+    }
+    if (isEditingSeasonName || candidate !== activeSeasonLabel) {
+      return commitSeasonLabelEdit(candidate);
+    }
+    setSeasonNameWarning(null);
+    return candidate;
   };
 
   const handleSelectSeason = (target: string) => {
     setSeasonDropdownOpen(false);
-    if (!target || target === activeSeasonLabel) {
+    setIsEditingSeasonName(false);
+    setSeasonNameWarning(null);
+    if (!target) {
+      setActiveSeasonLabel('');
+      setSeasonInputText('');
+      return;
+    }
+    if (target === activeSeasonLabel) {
       setSeasonInputText(activeSeasonLabel);
       return;
     }
     setActiveSeasonLabel(target);
+    setSeasonInputText(target);
     setSummaryAppearance((prev) => (prev.headerTitle ? { ...prev, headerTitle: '' } : prev));
     const daysInTarget = sortShootDaysChronologically(
       shootDays.filter((day) => getRecordSeasonLabel(day) === target)
@@ -493,26 +612,32 @@ export default function App() {
         ? Math.min(availableSeasons.length - 1, activeSeasonIndex + 1)
         : Math.max(0, activeSeasonIndex - 1);
     const target = availableSeasons[nextIdx];
-    if (!target) return;
+    if (target === undefined) return;
     handleSelectSeason(target);
   };
 
   const handleStartNewSeason = () => {
-    const base = getCurrentSeason();
-    let candidate = base;
-    let suffix = 2;
-    while (savedSeasons.includes(candidate)) {
-      candidate = `${base} (${suffix})`;
-      suffix += 1;
-    }
-    const templateDay = findMostRecentDay(shootDays, candidate);
-    setActiveSeasonLabel(candidate);
+    const templateDay = findMostRecentDay(shootDays, activeSeasonLabel);
+    setSeasonDropdownOpen(false);
+    setActiveSeasonLabel('');
+    setSeasonInputText('');
+    setSeasonNameWarning(null);
+    setIsEditingSeasonName(true);
     setSummaryAppearance((prev) => (prev.headerTitle ? { ...prev, headerTitle: '' } : prev));
     setDraft(createNextDayDraft(templateDay));
     setEditingDayId(null);
     setPreviewIndex(0);
     setActiveTab('log');
-    setSaveNotice('New season ready — save a day to keep it');
+    if (
+      tutorialPhase === 'running' &&
+      TUTORIAL_STEPS[tutorialStepIndex]?.id === 'season-switcher'
+    ) {
+      const nameStepIdx = TUTORIAL_STEPS.findIndex((s) => s.id === 'season-name');
+      if (nameStepIdx >= 0) setTutorialStepIndex(nameStepIdx);
+    } else {
+      setSaveNotice('Enter a shoot / season name to begin');
+    }
+    focusSeasonInput(false);
   };
 
   // Day CRUD handlers
@@ -539,11 +664,12 @@ export default function App() {
     setDraft(createNextDayDraft(templateDay));
     setEditingDayId(null);
     setPreviewIndex(0);
-    setSaveNotice('Ready for a new shoot day');
+    setSaveNotice('Create New');
   };
 
-  const performSaveNewDay = () => {
-    const season = activeSeasonLabel.trim() || getCurrentSeason();
+  const performSaveNewDay = (seasonOverride?: string) => {
+    const season = (seasonOverride ?? activeSeasonLabel).trim();
+    if (!season) return;
     const record: ShootDayRecord = {
       id: `day-${Date.now()}`,
       seasonLabel: season,
@@ -557,21 +683,46 @@ export default function App() {
     setShootDays((prev) => [record, ...prev].slice(0, 5000));
     setEditingDayId(record.id);
     setActiveSeasonLabel(season);
+    setSeasonInputText(season);
+    setSeasonNameWarning(null);
+    setIsEditingSeasonName(false);
+    if (tutorialPhase === 'running' && !tutorialSampleDayId) {
+      setTutorialSampleDayId(record.id);
+    }
     setDuplicateMatches([]);
     setSaveNotice(`Saved to "${season}"`);
+
+    // Auto-advance straight to Card Preview when user clicks Save Day on tutorial Step 5
+    if (
+      tutorialPhase === 'running' &&
+      TUTORIAL_STEPS[tutorialStepIndex]?.id === 'save-day'
+    ) {
+      const cardPreviewIdx = TUTORIAL_STEPS.findIndex((s) => s.id === 'card-preview');
+      if (cardPreviewIdx >= 0) {
+        setActiveTab(TUTORIAL_STEPS[cardPreviewIdx].tab);
+        setTutorialStepIndex(cardPreviewIdx);
+      }
+    }
   };
 
   const handleSaveNewDay = () => {
+    const season = resolveSeasonNameForSave();
+    if (!season) return;
+    if (tutorialPhase === 'running' && !tutorialSampleDayId) {
+      performSaveNewDay(season);
+      return;
+    }
     const matches = findSavedDaysWithMatchingDate(shootDays, draft.shootDate, editingDayId);
     if (matches.length > 0) {
       setDuplicateMatches(matches);
       return;
     }
-    performSaveNewDay();
+    performSaveNewDay(season);
   };
 
   const handleOverwriteDuplicateDay = (targetId: string) => {
-    const season = activeSeasonLabel.trim() || getCurrentSeason();
+    const season = resolveSeasonNameForSave();
+    if (!season) return;
     setShootDays((prev) =>
       prev.map((day) =>
         day.id === targetId
@@ -598,7 +749,8 @@ export default function App() {
       handleSaveNewDay();
       return;
     }
-    const season = activeSeasonLabel.trim() || getCurrentSeason();
+    const season = resolveSeasonNameForSave();
+    if (!season) return;
     setShootDays((prev) =>
       prev.map((day) =>
         day.id === editingDayId
@@ -616,6 +768,17 @@ export default function App() {
       )
     );
     setSaveNotice('Changes saved');
+
+    if (
+      tutorialPhase === 'running' &&
+      TUTORIAL_STEPS[tutorialStepIndex]?.id === 'save-day'
+    ) {
+      const cardPreviewIdx = TUTORIAL_STEPS.findIndex((s) => s.id === 'card-preview');
+      if (cardPreviewIdx >= 0) {
+        setActiveTab(TUTORIAL_STEPS[cardPreviewIdx].tab);
+        setTutorialStepIndex(cardPreviewIdx);
+      }
+    }
   };
 
   const handleDeleteSavedDay = (id: string) => {
@@ -830,6 +993,247 @@ export default function App() {
     setSaveNotice('Loaded sample shoot day');
   };
 
+  // Tutorial wizard lifecycle handlers
+  const persistTutorialStatus = (status: 'completed' | 'dismissed') => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.TUTORIAL_STATUS, status);
+    } catch {
+      // Ignore storage write errors
+    }
+  };
+
+  const buildTutorialSampleDraft = (): ShootDayDraft => {
+    const hasExistingWatermark = Boolean(
+      draft.leftWatermarkDataUrl || draft.rightWatermarkDataUrl
+    );
+    const nextDraft: ShootDayDraft = {
+      ...DEFAULT_SHOOT_DAY_DRAFT,
+      shootDate: formatTodayShootDate(),
+      dayDetails: 'Opening Day (Sample)',
+      dayNotes: 'Crisp morning with a light breeze. Sample entry created by the tutorial.',
+    };
+
+    if (hasExistingWatermark) {
+      nextDraft.leftWatermarkDataUrl = draft.leftWatermarkDataUrl;
+      nextDraft.leftWatermarkOpacity = draft.leftWatermarkOpacity;
+      nextDraft.leftWatermarkFade = draft.leftWatermarkFade;
+      nextDraft.leftWatermarkTone = draft.leftWatermarkTone;
+      nextDraft.useSameWatermarkOnBoth = draft.useSameWatermarkOnBoth;
+      nextDraft.rightWatermarkDataUrl = draft.rightWatermarkDataUrl;
+      nextDraft.rightWatermarkOpacity = draft.rightWatermarkOpacity;
+      nextDraft.rightWatermarkFade = draft.rightWatermarkFade;
+      nextDraft.rightWatermarkTone = draft.rightWatermarkTone;
+    } else if (WATERMARK_PRESETS.length > 0) {
+      const firstIdx = Math.floor(Math.random() * WATERMARK_PRESETS.length);
+      const secondIdx =
+        WATERMARK_PRESETS.length > 1
+          ? (firstIdx + 1 + Math.floor(Math.random() * (WATERMARK_PRESETS.length - 1))) %
+            WATERMARK_PRESETS.length
+          : firstIdx;
+      nextDraft.leftWatermarkDataUrl = WATERMARK_PRESETS[firstIdx].src;
+      nextDraft.rightWatermarkDataUrl = WATERMARK_PRESETS[secondIdx].src;
+      nextDraft.useSameWatermarkOnBoth = false;
+    }
+
+    return nextDraft;
+  };
+
+  const saveTutorialSampleDay = (): string | null => {
+    const season = resolveSeasonNameForSave();
+    if (!season) return null;
+    const record: ShootDayRecord = {
+      id: `day-${Date.now()}-sample`,
+      seasonLabel: season,
+      updatedAt: new Date().toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+      draft,
+    };
+    setShootDays((prev) => [record, ...prev].slice(0, 5000));
+    setEditingDayId(record.id);
+    setActiveSeasonLabel(season);
+    setSeasonInputText(season);
+    setTutorialSampleDayId(record.id);
+    setSaveNotice(`Saved sample day to "${season}"`);
+    return record.id;
+  };
+
+  const handleStartTutorial = () => {
+    tutorialSnapshotRef.current = {
+      hadExistingData: shootDays.length > 0,
+      draft,
+      activeSeasonLabel,
+      editingDayId,
+    };
+    setTutorialSampleDayId(null);
+    setTutorialHasSeededSample(false);
+    setTutorialEndedBySkip(false);
+    setTutorialNotice(null);
+    setSeasonNameWarning(null);
+    setIsEditingSeasonName(false);
+    setEditingDayId(null);
+    setActiveTab('log');
+    setTutorialStepIndex(0);
+    setTutorialPhase('running');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeclineWelcomeTutorial = () => {
+    persistTutorialStatus('dismissed');
+    setTutorialPhase('idle');
+    setTutorialNotice('Tutorial skipped — you can restart it anytime from Settings.');
+  };
+
+  const finishOrPromptTutorialCleanup = (endedBySkip: boolean) => {
+    persistTutorialStatus('completed');
+    setTutorialEndedBySkip(endedBySkip);
+    setSeasonNameWarning(null);
+    if (tutorialSampleDayId) {
+      setTutorialPhase('cleanup');
+      return;
+    }
+    // Restore unsaved draft & season if user exited before saving the sample day
+    if (tutorialSnapshotRef.current?.hadExistingData) {
+      const snap = tutorialSnapshotRef.current;
+      setDraft(snap.draft);
+      setActiveSeasonLabel(snap.activeSeasonLabel);
+      setSeasonInputText(snap.activeSeasonLabel);
+      setEditingDayId(snap.editingDayId);
+      setIsEditingSeasonName(false);
+    }
+    tutorialSnapshotRef.current = null;
+    setTutorialHasSeededSample(false);
+    setTutorialPhase('idle');
+    if (endedBySkip) {
+      setTutorialNotice('Tutorial ended — you can restart it anytime from Settings.');
+    }
+  };
+
+  const handleTutorialNext = () => {
+    const currentStep = TUTORIAL_STEPS[tutorialStepIndex];
+
+    // Step 1 -> Step 2: create a fresh blank tutorial season (never rename an existing season)
+    if (currentStep.id === 'season-switcher') {
+      if (activeSeasonLabel.trim() !== '') {
+        handleStartNewSeason();
+        return;
+      }
+      setIsEditingSeasonName(true);
+      setSeasonNameWarning(null);
+      const nextIndex = tutorialStepIndex + 1;
+      setActiveTab(TUTORIAL_STEPS[nextIndex].tab);
+      setTutorialStepIndex(nextIndex);
+      focusSeasonInput(false);
+      return;
+    }
+
+    // Step 2 -> Step 3: ensure the new tutorial season has a name before continuing
+    if (currentStep.id === 'season-name') {
+      const committed = resolveSeasonNameForSave();
+      if (!committed) return;
+    }
+
+    const nextIndex = tutorialStepIndex + 1;
+    if (nextIndex >= TUTORIAL_STEPS.length) {
+      finishOrPromptTutorialCleanup(false);
+      return;
+    }
+
+    const nextStep = TUTORIAL_STEPS[nextIndex];
+    if (nextStep.id === 'day-details' && !tutorialHasSeededSample) {
+      setDraft(buildTutorialSampleDraft());
+      setEditingDayId(null);
+      setPreviewIndex(0);
+      setTutorialHasSeededSample(true);
+    }
+
+    if (currentStep.id === 'save-day' && tutorialHasSeededSample) {
+      if (!tutorialSampleDayId) {
+        const savedId = saveTutorialSampleDay();
+        if (!savedId) return;
+      } else if (editingDayId === tutorialSampleDayId && !isDaySaved) {
+        const season = resolveSeasonNameForSave();
+        if (!season) return;
+        setShootDays((prev) =>
+          prev.map((day) =>
+            day.id === editingDayId
+              ? {
+                  ...day,
+                  seasonLabel: season,
+                  updatedAt: new Date().toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  }),
+                  draft,
+                }
+              : day
+          )
+        );
+      }
+    }
+
+    setActiveTab(nextStep.tab);
+    setTutorialStepIndex(nextIndex);
+  };
+
+  const handleTutorialPrev = () => {
+    if (tutorialStepIndex <= 0) return;
+    const prevIndex = tutorialStepIndex - 1;
+    setActiveTab(TUTORIAL_STEPS[prevIndex].tab);
+    setTutorialStepIndex(prevIndex);
+  };
+
+  const handleTutorialSkip = () => {
+    finishOrPromptTutorialCleanup(true);
+  };
+
+  const handleKeepSampleDay = () => {
+    setTutorialSampleDayId(null);
+    setTutorialHasSeededSample(false);
+    tutorialSnapshotRef.current = null;
+    setTutorialPhase('idle');
+    setTutorialNotice('Sample shoot day kept — you can edit or delete it anytime.');
+  };
+
+  const handleRemoveSampleDay = () => {
+    const idToRemove = tutorialSampleDayId;
+    const snap = tutorialSnapshotRef.current;
+
+    if (idToRemove) {
+      setShootDays((prev) => prev.filter((day) => day.id !== idToRemove));
+      setExcludedDayIds((prev) => {
+        if (!prev.has(idToRemove)) return prev;
+        const next = new Set(prev);
+        next.delete(idToRemove);
+        return next;
+      });
+    }
+
+    if (snap?.hadExistingData) {
+      setDraft(snap.draft);
+      setActiveSeasonLabel(snap.activeSeasonLabel);
+      setSeasonInputText(snap.activeSeasonLabel);
+      setEditingDayId(snap.editingDayId === idToRemove ? null : snap.editingDayId);
+      setIsEditingSeasonName(false);
+    } else {
+      // Preserve the season name the new user typed and reset to a blank draft
+      setDraft(createNextDayDraft(null));
+      setEditingDayId(null);
+      setIsEditingSeasonName(false);
+      setActiveTab('log');
+    }
+
+    setSeasonNameWarning(null);
+    setTutorialSampleDayId(null);
+    setTutorialHasSeededSample(false);
+    tutorialSnapshotRef.current = null;
+    setTutorialPhase('idle');
+    setTutorialNotice('Sample shoot day removed — ready to log your first real day.');
+  };
+
   const includedSummaryCount = seasonDays.filter((d) => !excludedDayIds.has(d.id)).length;
 
   const navItems: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
@@ -843,7 +1247,11 @@ export default function App() {
     <>
       <div className="no-print min-h-screen bg-zinc-100 pb-20 text-zinc-900 transition-colors lg:pb-12 dark:bg-zinc-950 dark:text-zinc-100">
         {/* Top Bar: 3-zone contract */}
-        <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95">
+        <header
+          className={`sticky top-0 border-b border-zinc-200 bg-white/95 backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95 ${
+            seasonDropdownOpen && tutorialPhase === 'running' ? 'z-[45]' : 'z-30'
+          }`}
+        >
           <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:h-16">
             {/* Zone 1: Brand Title */}
             <button
@@ -949,15 +1357,19 @@ export default function App() {
             </div>
           </div>
 
-          {/* Single Editable Shoot / Season Selector Bar */}
+          {/* Single Read-Only / Pencil-Editable Shoot / Season Selector Bar */}
           <div className="border-t border-zinc-200/80 bg-zinc-50/90 dark:border-zinc-800 dark:bg-zinc-900/70">
-            <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-2 sm:px-6">
-              <div className="flex w-full min-w-0 items-center gap-1.5 sm:max-w-xl">
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-center px-4 py-2 sm:px-6">
+              <div
+                data-tour="season-bar"
+                className="flex w-full min-w-0 items-center gap-1.5 sm:max-w-xl"
+              >
                 <button
                   type="button"
                   disabled={
                     availableSeasons.length <= 1 ||
-                    activeSeasonIndex >= availableSeasons.length - 1
+                    activeSeasonIndex >= availableSeasons.length - 1 ||
+                    (tutorialPhase === 'running' && activeSeasonLabel.trim() === '')
                   }
                   onClick={() => handleCycleSeason('prev')}
                   aria-label="Previous season or shoot"
@@ -967,85 +1379,149 @@ export default function App() {
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
 
-                <div ref={seasonPickerRef} className="relative flex min-w-0 flex-1 items-center">
-                  <input
-                    type="text"
-                    value={seasonInputText}
-                    onChange={(e) => setSeasonInputText(e.target.value)}
-                    onBlur={(e) => commitSeasonLabelEdit(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        setSeasonDropdownOpen(false);
-                        e.currentTarget.blur();
-                      } else if (e.key === 'Escape') {
-                        setSeasonInputText(activeSeasonLabel);
-                        setSeasonDropdownOpen(false);
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder="Estate Name - 2026/27"
-                    aria-label="Active shoot and season name"
-                    title="Edit to rename this shoot/season across all saved days"
-                    className="min-h-[38px] w-full min-w-0 rounded-lg border border-zinc-300 bg-white pl-9 pr-9 py-1.5 text-center text-sm font-semibold text-zinc-900 placeholder:font-normal placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:text-base dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
-                  />
-
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setSeasonDropdownOpen((open) => !open)}
-                    aria-label="Show all seasons"
-                    aria-expanded={seasonDropdownOpen}
-                    aria-haspopup="listbox"
-                    title="Switch season"
-                    className="absolute right-1 flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                  >
-                    <ChevronDown
-                      className={`h-4 w-4 transition-transform ${seasonDropdownOpen ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  {seasonDropdownOpen && (
-                    <div
-                      role="listbox"
-                      aria-label="Saved seasons"
-                      className="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
-                    >
-                      {availableSeasons.map((season) => {
-                        const isActive = season === activeSeasonLabel;
-                        const isUnsaved = isActive && isCurrentSeasonUnsaved;
-                        return (
-                          <button
-                            key={season}
-                            type="button"
-                            role="option"
-                            aria-selected={isActive}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => handleSelectSeason(season)}
-                            className={`flex min-h-[40px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm transition-colors ${
-                              isActive
-                                ? 'bg-blue-50 font-semibold text-blue-900 dark:bg-blue-950/60 dark:text-blue-200'
-                                : 'text-zinc-800 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                <div
+                  data-tour="season-input-group"
+                  className="flex min-w-0 flex-1 items-center gap-1.5"
+                >
+                  <div ref={seasonPickerRef} className="relative flex min-w-0 flex-1 items-center">
+                    {isEditingSeasonName ? (
+                      <input
+                        ref={seasonInputRef}
+                        type="text"
+                        value={seasonInputText}
+                        onChange={(e) => {
+                          setSeasonInputText(e.target.value);
+                          if (seasonNameWarning && e.target.value.trim()) {
+                            setSeasonNameWarning(null);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commitSeasonLabelEdit(seasonInputText);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            handleCancelSeasonEdit();
+                          }
+                        }}
+                        placeholder={seasonPlaceholder}
+                        aria-label="Edit shoot and season name"
+                        className={`min-h-[38px] w-full min-w-0 rounded-lg border bg-white px-3 py-1.5 text-center text-sm font-semibold text-zinc-900 placeholder:font-normal placeholder:text-zinc-400 focus:outline-none focus:ring-2 sm:text-base dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+                          seasonNameWarning
+                            ? 'border-amber-500 focus:border-amber-600 focus:ring-amber-500/20 dark:border-amber-500'
+                            : 'border-blue-700 focus:border-blue-700 focus:ring-blue-700/15 dark:border-blue-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20'
+                        }`}
+                      />
+                    ) : (
+                      <>
+                        <div
+                          aria-label="Active shoot and season name"
+                          className={`flex min-h-[38px] w-full min-w-0 items-center justify-center rounded-lg border bg-white py-1.5 text-center text-sm sm:text-base dark:bg-zinc-950 ${
+                            savedSeasons.length > 0 ? 'pl-8 pr-8' : 'px-3'
+                          } ${
+                            seasonNameWarning
+                              ? 'border-amber-500 dark:border-amber-500'
+                              : 'border-zinc-300 dark:border-zinc-700'
+                          }`}
+                        >
+                          <span
+                            className={`truncate ${
+                              activeSeasonLabel.trim()
+                                ? 'font-semibold text-zinc-900 dark:text-zinc-100'
+                                : 'font-normal text-zinc-400 dark:text-zinc-500'
                             }`}
                           >
-                            <span className="truncate">{season}</span>
-                            <span className="flex shrink-0 items-center gap-1.5">
-                              {isUnsaved && (
-                                <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
-                                  New
-                                </span>
-                              )}
-                              {isActive && (
-                                <Check
-                                  className="h-4 w-4 text-blue-700 dark:text-blue-400"
-                                  aria-hidden="true"
-                                />
-                              )}
-                            </span>
+                            {activeSeasonLabel.trim() || seasonPlaceholder}
+                          </span>
+                        </div>
+
+                        {savedSeasons.length > 0 && (
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setSeasonDropdownOpen((open) => !open)}
+                            aria-label="Show all seasons"
+                            aria-expanded={seasonDropdownOpen}
+                            aria-haspopup="listbox"
+                            title="Switch season"
+                            className="absolute right-1 flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                          >
+                            <ChevronDown
+                              className={`h-4 w-4 transition-transform ${seasonDropdownOpen ? 'rotate-180' : ''}`}
+                              aria-hidden="true"
+                            />
                           </button>
-                        );
-                      })}
-                    </div>
+                        )}
+                      </>
+                    )}
+
+                    {!isEditingSeasonName && seasonDropdownOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Saved seasons"
+                        className="absolute left-0 right-0 top-full z-[45] mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+                      >
+                        {availableSeasons.map((season) => {
+                          const isActive = season === activeSeasonLabel;
+                          const isUnsaved = isActive && isCurrentSeasonUnsaved;
+                          return (
+                            <button
+                              key={season || '__blank-new__'}
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => handleSelectSeason(season)}
+                              className={`flex min-h-[40px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm transition-colors ${
+                                isActive
+                                  ? 'bg-blue-50 font-semibold text-blue-900 dark:bg-blue-950/60 dark:text-blue-200'
+                                  : 'text-zinc-800 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              <span className="truncate">
+                                {season.trim() || 'New season (unnamed)'}
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1.5">
+                                {isUnsaved && (
+                                  <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+                                    New
+                                  </span>
+                                )}
+                                {isActive && (
+                                  <Check
+                                    className="h-4 w-4 text-blue-700 dark:text-blue-400"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {isEditingSeasonName ? (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => commitSeasonLabelEdit(seasonInputText)}
+                      aria-label="Save season name"
+                      title="Save season name"
+                      className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg bg-blue-700 text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleBeginSeasonEdit}
+                      aria-label="Edit season name"
+                      title="Rename this shoot / season"
+                      className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
                   )}
                 </div>
 
@@ -1057,7 +1533,7 @@ export default function App() {
                     aria-label="New season"
                     title={
                       isCurrentSeasonUnsaved
-                        ? 'Save a day before creating another season'
+                        ? 'Name and save a day before creating another season'
                         : 'New season'
                     }
                     className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
@@ -1076,12 +1552,42 @@ export default function App() {
                   </button>
                 )}
               </div>
+
+              {seasonNameWarning && (
+                <div
+                  role="alert"
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-950 sm:max-w-xl dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
+                >
+                  <AlertTriangle
+                    className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <span>{seasonNameWarning}</span>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
         {/* Main Workspace */}
         <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:pt-6">
+          {tutorialNotice && (
+            <div
+              role="status"
+              className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-100"
+            >
+              <span>{tutorialNotice}</span>
+              <button
+                type="button"
+                onClick={() => setTutorialNotice(null)}
+                aria-label="Dismiss notification"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-900/60"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           {saveNotice && activeTab !== 'log' && (
             <div
               role="status"
@@ -1117,6 +1623,9 @@ export default function App() {
               draft={draft}
               onChangeDraft={setDraft}
               seasonLabel={activeSeasonLabel}
+              seasonDays={seasonDays}
+              editingDayId={editingDayId}
+              onSelectDay={handleSelectSavedDay}
               spec={spec}
               hasGunNames={cards.length > 0}
               cards={printableCards}
@@ -1186,6 +1695,7 @@ export default function App() {
               onApplyBackup={applyPendingBackup}
               onCancelPendingBackup={() => setPendingBackup(null)}
               onResetSampleDay={handleResetSampleDay}
+              onRestartTutorial={handleStartTutorial}
               onNotify={(msg) => setSaveNotice(msg)}
               needRefresh={appUpdater.needRefresh}
               updateCheckStatus={appUpdater.checkStatus}
@@ -1241,7 +1751,43 @@ export default function App() {
         matches={duplicateMatches}
         onCancel={() => setDuplicateMatches([])}
         onOverwrite={handleOverwriteDuplicateDay}
-        onAddExtra={performSaveNewDay}
+        onAddExtra={() => {
+          const season = resolveSeasonNameForSave();
+          if (season) performSaveNewDay(season);
+        }}
+      />
+
+      {/* Interactive First-Run Tutorial Wizard */}
+      <TutorialWelcomeModal
+        isOpen={tutorialPhase === 'welcome'}
+        onAccept={handleStartTutorial}
+        onDecline={handleDeclineWelcomeTutorial}
+      />
+
+      {tutorialPhase === 'running' && (
+        <TutorialOverlay
+          step={
+            TUTORIAL_STEPS[tutorialStepIndex].id === 'season-switcher' &&
+            activeSeasonLabel.trim() === ''
+              ? {
+                  ...TUTORIAL_STEPS[tutorialStepIndex],
+                  interactiveHint: 'Press Next to name your first season.',
+                }
+              : TUTORIAL_STEPS[tutorialStepIndex]
+          }
+          stepIndex={tutorialStepIndex}
+          totalSteps={TUTORIAL_STEPS.length}
+          onPrev={handleTutorialPrev}
+          onNext={handleTutorialNext}
+          onSkip={handleTutorialSkip}
+        />
+      )}
+
+      <TutorialCleanupModal
+        isOpen={tutorialPhase === 'cleanup'}
+        endedBySkip={tutorialEndedBySkip}
+        onKeep={handleKeepSampleDay}
+        onRemove={handleRemoveSampleDay}
       />
 
       {/* Print Containers */}

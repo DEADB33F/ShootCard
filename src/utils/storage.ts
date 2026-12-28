@@ -21,6 +21,7 @@ export const STORAGE_KEYS = {
   REGULAR_GUNS: 'gamebook_regular_guns_v1',
   SEASON_APPEARANCE: 'gamebook_season_appearance_v1',
   THEME_MODE: 'gamebook_theme_mode_v1',
+  TUTORIAL_STATUS: 'gamebook_tutorial_status_v1',
 } as const;
 
 const DB_NAME = 'gamebook_db_v1';

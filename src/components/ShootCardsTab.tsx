@@ -16,8 +16,10 @@ import type {
   PaperSpec,
   PrintSelectionMode,
   ShootDayDraft,
+  ShootDayRecord,
 } from '../types/gamebook';
 import { PAPER_SPECS, resolvePrintPages } from '../utils/gamebookLogic';
+import { DaySelector } from './DaySelector';
 import { ScaledCardPreview } from './ScaledCardPreview';
 import { WatermarkControls } from './WatermarkControls';
 
@@ -27,6 +29,9 @@ interface ShootCardsTabProps {
   draft: ShootDayDraft;
   onChangeDraft: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
   seasonLabel: string;
+  seasonDays: ShootDayRecord[];
+  editingDayId: string | null;
+  onSelectDay: (id: string) => void;
   spec: PaperSpec;
   hasGunNames: boolean;
   cards: GeneratedShootCard[];
@@ -52,6 +57,9 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
   draft,
   onChangeDraft,
   seasonLabel,
+  seasonDays,
+  editingDayId,
+  onSelectDay,
   spec,
   hasGunNames,
   cards,
@@ -84,9 +92,23 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <div className="space-y-5">
+      {/* Saved-Day Selector (flick between days without editing controls) */}
+      <div className="flex justify-center rounded-xl border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <DaySelector
+          seasonDays={seasonDays}
+          editingDayId={editingDayId}
+          onSelectDay={onSelectDay}
+          className="sm:max-w-xl"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
       {/* Preview Column (top on mobile, sticky left on wide screens) */}
-      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 lg:sticky lg:top-24 dark:border-zinc-800 dark:bg-zinc-900">
+      <section
+        data-tour="card-preview"
+        className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 lg:sticky lg:top-24 dark:border-zinc-800 dark:bg-zinc-900"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3 dark:border-zinc-800">
           <div>
             <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -186,7 +208,10 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
       </section>
 
       {/* Settings Column (below on mobile, right on wide screens) */}
-      <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+      <section
+        data-tour="card-settings"
+        className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
+      >
         <div className="border-b border-zinc-200 pb-3 dark:border-zinc-800">
           <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
             Card & Print Settings
@@ -483,10 +508,14 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
         </div>
 
         {/* Watermarks */}
-        <div className="border-t border-zinc-200 pt-5 dark:border-zinc-800">
+        <div
+          data-tour="card-watermarks"
+          className="border-t border-zinc-200 pt-5 dark:border-zinc-800"
+        >
           <WatermarkControls draft={draft} onChange={onChangeDraft} />
         </div>
       </section>
+      </div>
     </div>
   );
 };

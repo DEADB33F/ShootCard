@@ -9,10 +9,15 @@ import {
 
 interface DayDetailsEditorProps {
   draft: ShootDayDraft;
+  isEditingExistingDay?: boolean;
   onChange: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
 }
 
-export const DayDetailsEditor: React.FC<DayDetailsEditorProps> = ({ draft, onChange }) => {
+export const DayDetailsEditor: React.FC<DayDetailsEditorProps> = ({
+  draft,
+  isEditingExistingDay = false,
+  onChange,
+}) => {
   const updateField = <K extends keyof ShootDayDraft>(key: K, value: ShootDayDraft[K]) => {
     onChange((prev) => ({ ...prev, [key]: value }));
   };
@@ -50,6 +55,8 @@ export const DayDetailsEditor: React.FC<DayDetailsEditorProps> = ({ draft, onCha
     () => checkDateWithinTwoDays(draft.shootDate),
     [draft.shootDate]
   );
+  const showDateWarning =
+    !isEditingExistingDay && !dateCheck.isWithinTwoDays && Boolean(dateCheck.message);
 
   return (
     <div className="space-y-6">
@@ -69,9 +76,9 @@ export const DayDetailsEditor: React.FC<DayDetailsEditorProps> = ({ draft, onCha
             onChange={(e) => updateField('shootDate', e.target.value)}
             placeholder="Friday, 18 December 2026"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
-              dateCheck.isWithinTwoDays
-                ? 'border-zinc-300 focus:border-blue-700 focus:ring-blue-700/15 dark:border-zinc-700 dark:focus:border-blue-500 dark:focus:ring-blue-500/20'
-                : 'border-amber-400 focus:border-amber-600 focus:ring-amber-500/20 dark:border-amber-600'
+              showDateWarning
+                ? 'border-amber-400 focus:border-amber-600 focus:ring-amber-500/20 dark:border-amber-600'
+                : 'border-zinc-300 focus:border-blue-700 focus:ring-blue-700/15 dark:border-zinc-700 dark:focus:border-blue-500 dark:focus:ring-blue-500/20'
             }`}
           />
         </div>
@@ -94,7 +101,7 @@ export const DayDetailsEditor: React.FC<DayDetailsEditorProps> = ({ draft, onCha
         </div>
       </div>
 
-      {!dateCheck.isWithinTwoDays && dateCheck.message && (
+      {showDateWarning && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"

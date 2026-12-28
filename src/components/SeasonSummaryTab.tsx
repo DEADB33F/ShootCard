@@ -158,7 +158,10 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
       {/* Left Column: Season Summary Report + Shoot Log */}
       <div className="min-w-0 space-y-6">
         {/* Season Summary Report Card */}
-        <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <section
+          data-tour="summary-report"
+          className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
+        >
           <div className="space-y-4 border-b border-zinc-200 pb-4 dark:border-zinc-800">
             {/* Header image preview or ghost placeholder */}
             <div className="flex justify-center">
@@ -531,7 +534,7 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
         </div>
 
         {/* Birds Released */}
-        <div>
+        <div data-tour="released-birds">
           <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             Birds Released ({activeSeasonLabel})
           </h3>
@@ -607,7 +610,10 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
         </div>
 
         {/* Regular Guns / Syndicate Members */}
-        <div className="border-t border-zinc-200 pt-5 dark:border-zinc-800">
+        <div
+          data-tour="regular-guns"
+          className="border-t border-zinc-200 pt-5 dark:border-zinc-800"
+        >
           <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             Regular Guns ({activeSeasonLabel})
           </h3>
@@ -653,7 +659,10 @@ export const SeasonSummaryTab: React.FC<SeasonSummaryTabProps> = ({
         </div>
 
         {/* Header Image & Watermark Settings */}
-        <div className="border-t border-zinc-200 pt-5 dark:border-zinc-800">
+        <div
+          data-tour="summary-images"
+          className="border-t border-zinc-200 pt-5 dark:border-zinc-800"
+        >
           <SeasonSummaryImageControls
             appearance={appearance}
             onChange={onChangeAppearance}
