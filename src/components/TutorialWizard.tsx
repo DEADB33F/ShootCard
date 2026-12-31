@@ -98,8 +98,7 @@ export const TutorialCleanupModal: React.FC<SampleCleanupModalProps> = ({
           Remove sample shoot day?
         </h2>
         <p className="mt-2.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
-          A sample shoot day was added during the tutorial so you could explore the summary and
-          card previews. Would you like to remove it now, or keep it to tweak later?
+          Remove sample season data?
         </p>
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
           You can restart the tutorial anytime from Settings.
