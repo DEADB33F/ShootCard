@@ -254,7 +254,7 @@ export const SeasonSummaryImageControls: React.FC<SeasonSummaryImageControlsProp
                     id="season-watermark-opacity"
                     type="range"
                     min={3}
-                    max={75}
+                    max={100}
                     step={1}
                     value={watermarkPercent}
                     onChange={(e) =>

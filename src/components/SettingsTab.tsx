@@ -69,7 +69,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div data-tour="settings-overview" className="mx-auto max-w-3xl space-y-6">
       {/* Appearance */}
       <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-center justify-between gap-4">

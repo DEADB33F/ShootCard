@@ -61,17 +61,15 @@ export const DEFAULT_SHOOT_DAY_DRAFT: ShootDayDraft = {
   gunsListRaw: [
     'Hooray Henry',
     'Trustfund Tom',
-    'Piers Purdey',
-    'Jemima Jodhpurs',
     'Gilet George',
     'Rupert Redtrousers',
     'Cityboy Cyril',
-    'Shitdog Simeon',
     'Lowshot Laurence',
   ].join('\n'),
   paperPreset: 'a6',
   fontStyle: 'clean',
   showFoldLine: false,
+  swapPanes: false,
   leftWatermarkDataUrl: null,
   leftWatermarkOpacity: 0.14,
   leftWatermarkFade: 0,
@@ -135,6 +133,7 @@ export function createNextDayDraft(templateDay?: ShootDayRecord | null): ShootDa
     paperPreset: source.paperPreset,
     fontStyle: source.fontStyle,
     showFoldLine: source.showFoldLine,
+    swapPanes: Boolean(source.swapPanes),
     leftWatermarkDataUrl: source.leftWatermarkDataUrl,
     leftWatermarkOpacity: source.leftWatermarkOpacity,
     leftWatermarkFade: source.leftWatermarkFade,
@@ -224,13 +223,17 @@ export function sanitizeShootDayDraft(rawInput: unknown): ShootDayDraft {
       typeof raw.showFoldLine === 'boolean'
         ? raw.showFoldLine
         : DEFAULT_SHOOT_DAY_DRAFT.showFoldLine,
+    swapPanes:
+      typeof raw.swapPanes === 'boolean'
+        ? raw.swapPanes
+        : false,
     leftWatermarkDataUrl:
       typeof raw.leftWatermarkDataUrl === 'string' && raw.leftWatermarkDataUrl.length > 0
         ? raw.leftWatermarkDataUrl
         : null,
     leftWatermarkOpacity:
       typeof raw.leftWatermarkOpacity === 'number' && Number.isFinite(raw.leftWatermarkOpacity)
-        ? Math.max(0.03, Math.min(0.75, raw.leftWatermarkOpacity))
+        ? Math.max(0.03, Math.min(1, raw.leftWatermarkOpacity))
         : DEFAULT_SHOOT_DAY_DRAFT.leftWatermarkOpacity,
     leftWatermarkFade:
       typeof raw.leftWatermarkFade === 'number' && Number.isFinite(raw.leftWatermarkFade)
@@ -250,7 +253,7 @@ export function sanitizeShootDayDraft(rawInput: unknown): ShootDayDraft {
         : null,
     rightWatermarkOpacity:
       typeof raw.rightWatermarkOpacity === 'number' && Number.isFinite(raw.rightWatermarkOpacity)
-        ? Math.max(0.03, Math.min(0.75, raw.rightWatermarkOpacity))
+        ? Math.max(0.03, Math.min(1, raw.rightWatermarkOpacity))
         : DEFAULT_SHOOT_DAY_DRAFT.rightWatermarkOpacity,
     rightWatermarkFade:
       typeof raw.rightWatermarkFade === 'number' && Number.isFinite(raw.rightWatermarkFade)
@@ -260,6 +263,24 @@ export function sanitizeShootDayDraft(rawInput: unknown): ShootDayDraft {
       raw.rightWatermarkTone,
       DEFAULT_SHOOT_DAY_DRAFT.rightWatermarkTone
     ),
+  };
+}
+
+export function toggleSwapPanesDraft(prev: ShootDayDraft): ShootDayDraft {
+  const effectiveRightDataUrl = prev.useSameWatermarkOnBoth
+    ? prev.leftWatermarkDataUrl
+    : prev.rightWatermarkDataUrl;
+  return {
+    ...prev,
+    swapPanes: !prev.swapPanes,
+    leftWatermarkDataUrl: effectiveRightDataUrl,
+    leftWatermarkOpacity: prev.rightWatermarkOpacity,
+    leftWatermarkFade: prev.rightWatermarkFade,
+    leftWatermarkTone: prev.rightWatermarkTone,
+    rightWatermarkDataUrl: prev.leftWatermarkDataUrl,
+    rightWatermarkOpacity: prev.leftWatermarkOpacity,
+    rightWatermarkFade: prev.leftWatermarkFade,
+    rightWatermarkTone: prev.leftWatermarkTone,
   };
 }
 
@@ -328,7 +349,7 @@ export function sanitizeSeasonAppearance(input: unknown): SeasonSummaryAppearanc
         : null,
     watermarkOpacity:
       typeof raw.watermarkOpacity === 'number' && Number.isFinite(raw.watermarkOpacity)
-        ? Math.max(0.03, Math.min(0.75, raw.watermarkOpacity))
+        ? Math.max(0.03, Math.min(1, raw.watermarkOpacity))
         : DEFAULT_SEASON_SUMMARY_APPEARANCE.watermarkOpacity,
     watermarkFade:
       typeof raw.watermarkFade === 'number' && Number.isFinite(raw.watermarkFade)

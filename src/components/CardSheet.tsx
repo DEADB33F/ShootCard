@@ -101,9 +101,39 @@ export const CardSheet: React.FC<CardSheetProps> = ({
   const topName = card.orderedNames[0] ?? '';
   const remainingNames = card.orderedNames.slice(1);
 
+  const swapPanes = Boolean(draft.swapPanes);
+
   const rightWatermarkSrc = draft.useSameWatermarkOnBoth
     ? draft.leftWatermarkDataUrl
     : draft.rightWatermarkDataUrl;
+
+  const infoPanelWatermark = swapPanes
+    ? {
+        src: rightWatermarkSrc,
+        opacity: draft.rightWatermarkOpacity,
+        fade: draft.rightWatermarkFade,
+        tone: draft.rightWatermarkTone,
+      }
+    : {
+        src: draft.leftWatermarkDataUrl,
+        opacity: draft.leftWatermarkOpacity,
+        fade: draft.leftWatermarkFade,
+        tone: draft.leftWatermarkTone,
+      };
+
+  const gunsPanelWatermark = swapPanes
+    ? {
+        src: draft.leftWatermarkDataUrl,
+        opacity: draft.leftWatermarkOpacity,
+        fade: draft.leftWatermarkFade,
+        tone: draft.leftWatermarkTone,
+      }
+    : {
+        src: rightWatermarkSrc,
+        opacity: draft.rightWatermarkOpacity,
+        fade: draft.rightWatermarkFade,
+        tone: draft.rightWatermarkTone,
+      };
 
   return (
     <div
@@ -137,10 +167,11 @@ export const CardSheet: React.FC<CardSheetProps> = ({
         />
       )}
 
-      {/* LEFT INSIDE PANEL: Date, Shoot/Season, Quarry Bag, Total, Shots/Average & Notes */}
+      {/* DAY INFO PANEL (left by default, right when swapped) */}
       <section
         ref={leftPanelRef}
         style={{
+          order: swapPanes ? 2 : 1,
           width: `${spec.panelWidthMm}mm`,
           height: `${spec.panelHeightMm}mm`,
           padding: `${baseMetrics.paddingYMm}mm ${baseMetrics.paddingXMm}mm`,
@@ -153,7 +184,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           position: 'relative',
         }}
       >
-        {draft.leftWatermarkDataUrl && (
+        {infoPanelWatermark.src && (
           <div
             aria-hidden="true"
             style={{
@@ -167,7 +198,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             }}
           >
             <img
-              src={draft.leftWatermarkDataUrl}
+              src={infoPanelWatermark.src}
               alt=""
               style={{
                 width: 'auto',
@@ -175,9 +206,9 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 maxWidth: '86%',
                 maxHeight: '86%',
                 objectFit: 'contain',
-                opacity: draft.leftWatermarkOpacity,
-                filter: getWatermarkFilter(draft.leftWatermarkTone),
-                ...getWatermarkMaskStyle(draft.leftWatermarkFade),
+                opacity: infoPanelWatermark.opacity,
+                filter: getWatermarkFilter(infoPanelWatermark.tone),
+                ...getWatermarkMaskStyle(infoPanelWatermark.fade),
               }}
             />
           </div>
@@ -424,9 +455,10 @@ export const CardSheet: React.FC<CardSheetProps> = ({
         )}
       </section>
 
-      {/* RIGHT INSIDE PANEL: Personalized Guns Roster + Optional Watermark */}
+      {/* GUNS PANEL (right by default, left when swapped) */}
       <section
         style={{
+          order: swapPanes ? 1 : 2,
           width: `${spec.panelWidthMm}mm`,
           height: `${spec.panelHeightMm}mm`,
           padding: `${baseMetrics.paddingYMm}mm ${baseMetrics.paddingXMm}mm`,
@@ -437,7 +469,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
           position: 'relative',
         }}
       >
-        {rightWatermarkSrc && (
+        {gunsPanelWatermark.src && (
           <div
             aria-hidden="true"
             style={{
@@ -451,7 +483,7 @@ export const CardSheet: React.FC<CardSheetProps> = ({
             }}
           >
             <img
-              src={rightWatermarkSrc}
+              src={gunsPanelWatermark.src}
               alt=""
               style={{
                 width: 'auto',
@@ -459,9 +491,9 @@ export const CardSheet: React.FC<CardSheetProps> = ({
                 maxWidth: '86%',
                 maxHeight: '86%',
                 objectFit: 'contain',
-                opacity: draft.rightWatermarkOpacity,
-                filter: getWatermarkFilter(draft.rightWatermarkTone),
-                ...getWatermarkMaskStyle(draft.rightWatermarkFade),
+                opacity: gunsPanelWatermark.opacity,
+                filter: getWatermarkFilter(gunsPanelWatermark.tone),
+                ...getWatermarkMaskStyle(gunsPanelWatermark.fade),
               }}
             />
           </div>

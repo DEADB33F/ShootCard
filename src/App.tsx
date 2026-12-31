@@ -17,9 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import { DuplicateDateModal } from './components/DuplicateDateModal';
-import { WATERMARK_PRESETS } from './components/ImagePickerParts';
+import { useCustomImageLibrary, WATERMARK_PRESETS } from './components/ImagePickerParts';
 import { LogDayTab } from './components/LogDayTab';
 import { TUTORIAL_STEPS } from './components/tutorialSteps';
+import type { WatermarkFocusSignal } from './components/WatermarkControls';
 import {
   TutorialCleanupModal,
   TutorialOverlay,
@@ -149,6 +150,12 @@ export default function App() {
 
   const storageReadyRef = React.useRef<boolean>(false);
   const isPrintingRef = React.useRef<boolean>(false);
+  const quickPhotoInputRef = React.useRef<HTMLInputElement | null>(null);
+  const quickPhotoTargetSideRef = React.useRef<'left' | 'right'>('right');
+  const [watermarkFocusSignal, setWatermarkFocusSignal] = useState<WatermarkFocusSignal | null>(
+    null
+  );
+  const { addImageFromFile } = useCustomImageLibrary();
   const appUpdater = useAppUpdater();
   const pwaInstall = usePWAInstall();
 
@@ -628,15 +635,7 @@ export default function App() {
     setEditingDayId(null);
     setPreviewIndex(0);
     setActiveTab('log');
-    if (
-      tutorialPhase === 'running' &&
-      TUTORIAL_STEPS[tutorialStepIndex]?.id === 'season-switcher'
-    ) {
-      const nameStepIdx = TUTORIAL_STEPS.findIndex((s) => s.id === 'season-name');
-      if (nameStepIdx >= 0) setTutorialStepIndex(nameStepIdx);
-    } else {
-      setSaveNotice('Enter a shoot / season name to begin');
-    }
+    setSaveNotice('Enter a shoot / season name to begin');
     focusSeasonInput(false);
   };
 
@@ -841,6 +840,43 @@ export default function App() {
   // Printing handlers
   const handleReshuffle = () => {
     setShuffleSeed((prev) => prev + 137 + Math.floor(Math.random() * 500));
+  };
+
+  // Empty-guns quick photo upload: jump to Shoot Cards, configure the guns pane slot
+  // (100% opacity, 5% edge fade, separate images), focus that slot, and open file picker.
+  const handleUploadGunPanePhoto = () => {
+    const targetSide: 'left' | 'right' = draft.swapPanes ? 'left' : 'right';
+    quickPhotoTargetSideRef.current = targetSide;
+    setDraft((prev) => ({
+      ...prev,
+      useSameWatermarkOnBoth: false,
+      ...(targetSide === 'left'
+        ? { leftWatermarkOpacity: 1, leftWatermarkFade: 5 }
+        : { rightWatermarkOpacity: 1, rightWatermarkFade: 5 }),
+    }));
+    setActiveTab('cards');
+    setWatermarkFocusSignal({ side: targetSide, nonce: Date.now() });
+    quickPhotoInputRef.current?.click();
+  };
+
+  const handleQuickPhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const dataUrl = await addImageFromFile(file);
+    if (!dataUrl) {
+      setSaveNotice('Could not load selected image — try another photo.');
+      return;
+    }
+    const targetSide = quickPhotoTargetSideRef.current;
+    setDraft((prev) => ({
+      ...prev,
+      useSameWatermarkOnBoth: false,
+      ...(targetSide === 'left'
+        ? { leftWatermarkDataUrl: dataUrl, leftWatermarkOpacity: 1, leftWatermarkFade: 5 }
+        : { rightWatermarkDataUrl: dataUrl, rightWatermarkOpacity: 1, rightWatermarkFade: 5 }),
+    }));
+    setSaveNotice('Photo added to card');
   };
 
   const handlePrintCards = () => {
@@ -1072,12 +1108,16 @@ export default function App() {
     setTutorialEndedBySkip(false);
     setTutorialNotice(null);
     setSeasonNameWarning(null);
-    setIsEditingSeasonName(false);
+    setSeasonDropdownOpen(false);
+    setActiveSeasonLabel('');
+    setSeasonInputText('');
+    setIsEditingSeasonName(true);
     setEditingDayId(null);
     setActiveTab('log');
     setTutorialStepIndex(0);
     setTutorialPhase('running');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    focusSeasonInput(false);
   };
 
   const handleDeclineWelcomeTutorial = () => {
@@ -1114,22 +1154,7 @@ export default function App() {
   const handleTutorialNext = () => {
     const currentStep = TUTORIAL_STEPS[tutorialStepIndex];
 
-    // Step 1 -> Step 2: create a fresh blank tutorial season (never rename an existing season)
-    if (currentStep.id === 'season-switcher') {
-      if (activeSeasonLabel.trim() !== '') {
-        handleStartNewSeason();
-        return;
-      }
-      setIsEditingSeasonName(true);
-      setSeasonNameWarning(null);
-      const nextIndex = tutorialStepIndex + 1;
-      setActiveTab(TUTORIAL_STEPS[nextIndex].tab);
-      setTutorialStepIndex(nextIndex);
-      focusSeasonInput(false);
-      return;
-    }
-
-    // Step 2 -> Step 3: ensure the new tutorial season has a name before continuing
+    // Step 1 -> Step 2: ensure the new tutorial season has a name before explaining the switcher
     if (currentStep.id === 'season-name') {
       const committed = resolveSeasonNameForSave();
       if (!committed) return;
@@ -1309,7 +1334,7 @@ export default function App() {
                   {editingDayId ? (
                     <>
                       <Check className="h-4 w-4" aria-hidden="true" />
-                      {isDaySaved ? 'Saved' : 'Update Day'}
+                      {isDaySaved ? 'Saved' : 'Save Changes'}
                     </>
                   ) : (
                     <>
@@ -1615,6 +1640,7 @@ export default function App() {
               onSaveNewDay={handleSaveNewDay}
               onUpdateDay={handleUpdateSavedDay}
               onDeleteDay={handleDeleteSavedDay}
+              onUploadGunPanePhoto={handleUploadGunPanePhoto}
             />
           )}
 
@@ -1645,6 +1671,7 @@ export default function App() {
               isEditingSavedDay={Boolean(editingDayId)}
               onSaveDay={editingDayId ? handleUpdateSavedDay : handleSaveNewDay}
               onPrintCards={handlePrintCards}
+              watermarkFocusSignal={watermarkFocusSignal}
             />
           )}
 
@@ -1764,17 +1791,26 @@ export default function App() {
         onDecline={handleDeclineWelcomeTutorial}
       />
 
+      <input
+        ref={quickPhotoInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => void handleQuickPhotoSelected(e)}
+        className="hidden"
+      />
+
       {tutorialPhase === 'running' && (
         <TutorialOverlay
-          step={
-            TUTORIAL_STEPS[tutorialStepIndex].id === 'season-switcher' &&
-            activeSeasonLabel.trim() === ''
-              ? {
-                  ...TUTORIAL_STEPS[tutorialStepIndex],
-                  interactiveHint: 'Press Next to name your first season.',
-                }
-              : TUTORIAL_STEPS[tutorialStepIndex]
-          }
+          step={(() => {
+            const current = TUTORIAL_STEPS[tutorialStepIndex];
+            if (current.id === 'settings-overview' && pwaInstall.canShowInstallUI) {
+              return {
+                ...current,
+                description: `${current.description} You can also install GameBook App on this device to run it offline from your home screen or desktop.`,
+              };
+            }
+            return current;
+          })()}
           stepIndex={tutorialStepIndex}
           totalSteps={TUTORIAL_STEPS.length}
           onPrev={handleTutorialPrev}

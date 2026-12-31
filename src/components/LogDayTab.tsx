@@ -27,6 +27,7 @@ interface LogDayTabProps {
   onSaveNewDay: () => void;
   onUpdateDay: () => void;
   onDeleteDay: (id: string) => void;
+  onUploadGunPanePhoto?: () => void;
 }
 
 export const LogDayTab: React.FC<LogDayTabProps> = ({
@@ -46,6 +47,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
   onSaveNewDay,
   onUpdateDay,
   onDeleteDay,
+  onUploadGunPanePhoto,
 }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -124,7 +126,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap shrink-0 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              {isDaySaved ? 'Saved' : 'Update Day'}
+              {isDaySaved ? 'Saved' : 'Save Changes'}
             </button>
           ) : (
             <button
@@ -176,6 +178,7 @@ export const LogDayTab: React.FC<LogDayTabProps> = ({
             knownGunNames={knownGunNames}
             regularGuns={regularGuns}
             previousDayGuns={previousDayGuns}
+            onUploadPhoto={onUploadGunPanePhoto}
             onChange={onChangeDraft}
           />
         </section>

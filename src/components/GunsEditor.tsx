@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Plus, Trash2, Users } from 'lucide-react';
+import { Copy, ImagePlus, Plus, Trash2, Users } from 'lucide-react';
 import type { ShootDayDraft } from '../types/gamebook';
 
 interface GunsEditorProps {
@@ -8,6 +8,7 @@ interface GunsEditorProps {
   knownGunNames: string[];
   regularGuns?: string[];
   previousDayGuns?: string[];
+  onUploadPhoto?: () => void;
   onChange: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
 }
 
@@ -17,6 +18,7 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
   knownGunNames,
   regularGuns = [],
   previousDayGuns = [],
+  onUploadPhoto,
   onChange,
 }) => {
   const [inputMode, setInputMode] = useState<'list' | 'bulk'>('list');
@@ -172,6 +174,60 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
 
   const count = parsedGuns.length;
 
+  const emptyActionCount =
+    (regularGuns.length > 0 ? 1 : 0) +
+    (previousDayGuns.length > 0 ? 1 : 0) +
+    (onUploadPhoto ? 1 : 0);
+
+  const emptyGridColsClass =
+    emptyActionCount >= 3
+      ? 'grid-cols-1 sm:grid-cols-3'
+      : emptyActionCount === 2
+        ? 'grid-cols-1 sm:grid-cols-2'
+        : 'grid-cols-1 max-w-[220px]';
+
+  const renderEmptyActions = (centered: boolean) => {
+    if (emptyActionCount === 0) return null;
+    return (
+      <div
+        className={`grid w-full gap-2 ${emptyGridColsClass} ${
+          centered ? 'mx-auto mt-4 max-w-lg' : 'mt-2.5'
+        }`}
+      >
+        {regularGuns.length > 0 && (
+          <button
+            type="button"
+            onClick={handleAddRegulars}
+            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 whitespace-nowrap dark:border-blue-900/70 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950"
+          >
+            <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Add regulars ({regularGuns.length})
+          </button>
+        )}
+        {previousDayGuns.length > 0 && (
+          <button
+            type="button"
+            onClick={handleCopyPrevious}
+            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+          >
+            <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Copy previous ({previousDayGuns.length})
+          </button>
+        )}
+        {onUploadPhoto && (
+          <button
+            type="button"
+            onClick={onUploadPhoto}
+            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+          >
+            <ImagePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            USe group photo
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -302,34 +358,11 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
             aria-label="Paste guns list"
             className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-3 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
           />
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-1.5">
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Paste one name per line or separated by commas. Duplicates are ignored.
             </p>
-            {parsedGuns.length === 0 && (regularGuns.length > 0 || previousDayGuns.length > 0) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {regularGuns.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleAddRegulars}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 whitespace-nowrap dark:border-blue-900/70 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950"
-                  >
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                    Add regulars ({regularGuns.length})
-                  </button>
-                )}
-                {previousDayGuns.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleCopyPrevious}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-                  >
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copy previous ({previousDayGuns.length})
-                  </button>
-                )}
-              </div>
-            )}
+            {parsedGuns.length === 0 && renderEmptyActions(false)}
           </div>
         </div>
       ) : (
@@ -339,30 +372,7 @@ export const GunsEditor: React.FC<GunsEditorProps> = ({
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 No guns added yet.
               </p>
-              {(regularGuns.length > 0 || previousDayGuns.length > 0) && (
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                  {regularGuns.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleAddRegulars}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-900/70 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950"
-                    >
-                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add regulars ({regularGuns.length})
-                    </button>
-                  )}
-                  {previousDayGuns.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleCopyPrevious}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-                    >
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      Copy previous ({previousDayGuns.length})
-                    </button>
-                  )}
-                </div>
-              )}
+              {renderEmptyActions(true)}
             </div>
           ) : (
             parsedGuns.map((name, idx) => (

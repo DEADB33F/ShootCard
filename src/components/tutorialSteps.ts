@@ -13,25 +13,25 @@ export interface TutorialStep {
 
 export const TUTORIAL_STEPS: TutorialStep[] = [
   {
-    id: 'season-switcher',
-    tab: 'log',
-    sectionLabel: 'Log Day',
-    target: 'season-bar',
-    title: 'Switch seasons or start a new one',
-    description:
-      'Use the < and > arrows or the dropdown menu to move between saved seasons, and tap the pencil icon anytime to rename the current season.',
-    interactiveHint: 'Tap + to create a fresh season for this tutorial (or press Next).',
-    scrollBlock: 'start',
-  },
-  {
     id: 'season-name',
     tab: 'log',
     sectionLabel: 'Log Day',
     target: 'season-input-group',
     title: 'Name your shoot & season',
     description:
-      'Enter your estate or syndicate name along with the season year (for example, "High Meadow - 2026/27").',
-    interactiveHint: 'Type a name above and tap the tick (or press Enter / Next).',
+      'Enter your estate or syndicate name along with the season year.',
+    interactiveHint: '',
+    scrollBlock: 'start',
+  },
+  {
+    id: 'season-switcher',
+    tab: 'log',
+    sectionLabel: 'Log Day',
+    target: 'season-bar',
+    title: 'Switch seasons or start a new one',
+    description:
+      'When you have more than one saved season use these buttons to navigate and rename them',
+    interactiveHint: '',
     scrollBlock: 'start',
   },
   {
@@ -41,8 +41,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'details-editor',
     title: 'Edit date, quarry & shots',
     description:
-      'We have filled in a sample shoot day so you can see how it works. Add or adjust expected quarry species and counts, record total shots fired (to calculate hit average), and jot down weather or drive notes.',
-    interactiveHint: 'Feel free to edit any sample details now before moving on.',
+      'Feel free to edit any sample details now before moving on.',
+    interactiveHint: '',
     scrollBlock: 'start',
   },
   {
@@ -52,8 +52,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'guns-editor',
     title: 'Add guns & guests present',
     description:
-      'Add each gun one by one (with autocomplete for known names), or switch to Paste List to drop in a whole line at once.',
-    interactiveHint: 'Try adding, removing, or renaming a few names from the list.',
+      'Try adding, removing, or renaming a few names from the list.',
+    interactiveHint: '',
     scrollBlock: 'start',
   },
   {
@@ -63,8 +63,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'save-day-action',
     title: 'Save this day to your summary',
     description:
-      'When your details look right, press Save Day so it appears in your Season Summary.',
-    interactiveHint: 'Click Save Day now to continue to Card Preview.',
+      'Click Save Day now to continue to Card Preview.',
+    interactiveHint: '',
     scrollBlock: 'nearest',
   },
   {
@@ -74,7 +74,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'card-preview',
     title: 'Preview & print shoot cards',
     description:
-      'Each gun gets a personalized card with a randomly shuffled running order. Use the arrows to browse copies, hit Reshuffle for a new order. Pressing \'Print Cards\' sends the file to your printer.',
+      'Preview and print personalised shoot card inner panes.',
     scrollBlock: 'start',
   },
   {
@@ -84,7 +84,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'card-settings',
     title: 'Adjust card & print settings',
     description:
-      'Choose how many copies or page ranges to print, switch between A6 and A5, and various other print settings.',
+      'Choose how many copies to print, and adjust print settings.',
     scrollBlock: 'start',
   },
   {
@@ -94,7 +94,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'card-watermarks',
     title: 'Customize card watermarks',
     description:
-      'Select from built-in artwork presets or upload your own estate crest or illustration. You can tune opacity, etc, and use different images on each panel (eg. use a custom group photo instead of a list of guns).',
+      'Select from built-in artwork or upload your own estate crest or illustrations.',
     scrollBlock: 'center',
   },
   {
@@ -104,7 +104,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'summary-report',
     title: 'View & print season stats',
     description:
-      'See total shoot days, season bag, shot totals, hit average, and quarry breakdowns in one place. Tap \'Print Summary\' to send to printer.',
+      'View a summary of the current season.',
     scrollBlock: 'start',
   },
   {
@@ -114,7 +114,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'released-birds',
     title: 'Declare birds released',
     description:
-      'Enter how many birds were released for each species this season. Once added, your summary automatically calculates overall and per-species return percentages.',
+      'Used to calculate overall and per-species return percentages.',
     scrollBlock: 'center',
   },
   {
@@ -124,7 +124,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'regular-guns',
     title: 'Manage regular guns & syndicate',
     description:
-      'Keep your season list of regular guns or syndicate members here. This enables you to quick-add all to your gun names list.',
+      'If you have a regular team add them here (used for autocomplete and bulk adding names)*',
     scrollBlock: 'center',
   },
   {
@@ -134,7 +134,17 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     target: 'summary-images',
     title: 'Set header & watermark images',
     description:
-      'Personalize your printed season summary with an estate crest or header image plus a page watermark.',
+      'Personalize your printed season summary with an estate crest or header image and/or watermark.',
     scrollBlock: 'center',
+  },
+  {
+    id: 'settings-overview',
+    tab: 'settings',
+    sectionLabel: 'App Settings',
+    target: 'settings-overview',
+    title: 'Settings, backup & replay',
+    description:
+      'Switch between light, auto, and dark mode, back up or restore your gamebook, and replay this tutorial anytime.',
+    scrollBlock: 'start',
   },
 ];

@@ -48,18 +48,31 @@ function sanitizeUiState(input: unknown): WatermarkUiState {
   };
 }
 
+export interface WatermarkFocusSignal {
+  side: 'left' | 'right';
+  nonce: number;
+}
+
 interface WatermarkControlsProps {
   draft: ShootDayDraft;
   onChange: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
+  focusSignal?: WatermarkFocusSignal | null;
 }
 
-export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onChange }) => {
+export const WatermarkControls: React.FC<WatermarkControlsProps> = ({
+  draft,
+  onChange,
+  focusSignal = null,
+}) => {
   const leftInputRef = useRef<HTMLInputElement | null>(null);
   const rightInputRef = useRef<HTMLInputElement | null>(null);
+  const leftSlotRef = useRef<HTMLDivElement | null>(null);
+  const rightSlotRef = useRef<HTMLDivElement | null>(null);
   const { customImages, uploadError, addImageFromFile, deleteCustomImage } =
     useCustomImageLibrary();
   const [uiState, setUiState] = useState<WatermarkUiState>(DEFAULT_UI_STATE);
   const uiReadyRef = useRef<boolean>(false);
+  const forcedCustomSideRef = useRef<'left' | 'right' | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -67,7 +80,10 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
       const savedUi = await idbGet<WatermarkUiState>(STORAGE_KEYS.WATERMARK_UI);
       if (!active) return;
       if (savedUi !== undefined) {
-        setUiState(sanitizeUiState(savedUi));
+        const hydrated = sanitizeUiState(savedUi);
+        if (forcedCustomSideRef.current === 'left') hydrated.leftCustomOpen = true;
+        if (forcedCustomSideRef.current === 'right') hydrated.rightCustomOpen = true;
+        setUiState(hydrated);
       }
       uiReadyRef.current = true;
     })();
@@ -80,6 +96,23 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
     if (!uiReadyRef.current) return;
     void idbSet(STORAGE_KEYS.WATERMARK_UI, uiState);
   }, [uiState]);
+
+  useEffect(() => {
+    if (!focusSignal) return;
+    forcedCustomSideRef.current = focusSignal.side;
+    setUiState((prev) => ({
+      ...prev,
+      ...(focusSignal.side === 'left'
+        ? { leftCustomOpen: true }
+        : { rightCustomOpen: true }),
+    }));
+    const timer = window.setTimeout(() => {
+      const targetEl =
+        focusSignal.side === 'left' ? leftSlotRef.current : rightSlotRef.current;
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusSignal]);
 
   const toggleSection = (key: keyof WatermarkUiState) => {
     setUiState((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -142,7 +175,10 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
       />
 
       {/* Left Watermark Slot */}
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+      <div
+        ref={leftSlotRef}
+        className="scroll-mt-36 space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
             Left Watermark
@@ -194,7 +230,7 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                   id="left-watermark-opacity"
                   type="range"
                   min={3}
-                  max={75}
+                  max={100}
                   step={1}
                   value={leftPercent}
                   onChange={(e) =>
@@ -321,7 +357,10 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
       </label>
 
       {/* Right Watermark Slot */}
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+      <div
+        ref={rightSlotRef}
+        className="scroll-mt-36 space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
             Right Watermark
@@ -383,7 +422,7 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ draft, onC
                   id="right-watermark-opacity"
                   type="range"
                   min={3}
-                  max={75}
+                  max={100}
                   step={1}
                   value={rightPercent}
                   onChange={(e) =>

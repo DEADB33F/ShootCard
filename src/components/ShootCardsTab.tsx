@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertCircle,
+  ArrowLeftRight,
   BookmarkPlus,
   ChevronLeft,
   ChevronRight,
@@ -18,10 +19,10 @@ import type {
   ShootDayDraft,
   ShootDayRecord,
 } from '../types/gamebook';
-import { PAPER_SPECS, resolvePrintPages } from '../utils/gamebookLogic';
+import { PAPER_SPECS, resolvePrintPages, toggleSwapPanesDraft } from '../utils/gamebookLogic';
 import { DaySelector } from './DaySelector';
 import { ScaledCardPreview } from './ScaledCardPreview';
-import { WatermarkControls } from './WatermarkControls';
+import { WatermarkControls, type WatermarkFocusSignal } from './WatermarkControls';
 
 const MAX_BLANK_COPIES = 200;
 
@@ -51,6 +52,7 @@ interface ShootCardsTabProps {
   isEditingSavedDay: boolean;
   onSaveDay: () => void;
   onPrintCards: () => void;
+  watermarkFocusSignal?: WatermarkFocusSignal | null;
 }
 
 export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
@@ -79,6 +81,7 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
   isEditingSavedDay,
   onSaveDay,
   onPrintCards,
+  watermarkFocusSignal = null,
 }) => {
   const totalPages = Math.max(1, cards.length);
   const safeCopyCount = Math.max(1, Math.min(MAX_BLANK_COPIES, Math.floor(blankCopyCount) || 1));
@@ -121,16 +124,32 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
                 : ' · No guns listed'}
             </p>
           </div>
-          {hasGunNames && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onReshuffle}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap shrink-0 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              aria-pressed={Boolean(draft.swapPanes)}
+              onClick={() => onChangeDraft(toggleSwapPanesDraft)}
+              title="Swap day info and guns panels (including watermarks)"
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                draft.swapPanes
+                  ? 'border-blue-700 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-950'
+                  : 'border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700'
+              }`}
             >
-              <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-              Reshuffle
+              <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+              Swap Panes
             </button>
-          )}
+            {hasGunNames && (
+              <button
+                type="button"
+                onClick={onReshuffle}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 whitespace-nowrap shrink-0 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              >
+                <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                Reshuffle
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Live scaled card — physical paper stays pure white */}
@@ -191,7 +210,7 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
               className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0 dark:border-amber-700 dark:bg-zinc-900 dark:text-amber-200 dark:hover:bg-amber-950"
             >
               <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              {isEditingSavedDay ? 'Update Day' : 'Save Day'}
+              {isEditingSavedDay ? 'Save Changes' : 'Save New'}
             </button>
           </div>
         )}
@@ -492,7 +511,7 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
               htmlFor="guns-header"
               className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              Right Panel Heading
+              {draft.swapPanes ? 'Left Panel Heading' : 'Right Panel Heading'}
             </label>
             <input
               id="guns-header"
@@ -512,7 +531,11 @@ export const ShootCardsTab: React.FC<ShootCardsTabProps> = ({
           data-tour="card-watermarks"
           className="border-t border-zinc-200 pt-5 dark:border-zinc-800"
         >
-          <WatermarkControls draft={draft} onChange={onChangeDraft} />
+          <WatermarkControls
+            draft={draft}
+            onChange={onChangeDraft}
+            focusSignal={watermarkFocusSignal}
+          />
         </div>
       </section>
       </div>

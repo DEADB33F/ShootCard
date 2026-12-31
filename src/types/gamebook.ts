@@ -41,6 +41,7 @@ export interface ShootDayDraft {
   paperPreset: PaperPresetId;
   fontStyle: CardFontStyle;
   showFoldLine: boolean; // Applies to both preview and printout
+  swapPanes?: boolean; // When true, guns appear on left and day info on right
   leftWatermarkDataUrl: string | null;
   leftWatermarkOpacity: number;
   leftWatermarkFade: number;
