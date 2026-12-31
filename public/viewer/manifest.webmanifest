@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "GameBook Viewer",
+  "short_name": "GB Viewer",
+  "description": "Read-only companion viewer for shared GameBook shoot days, past seasons, and season statistics.",
+  "theme_color": "#18181B",
+  "background_color": "#FFFFFF",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "../pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

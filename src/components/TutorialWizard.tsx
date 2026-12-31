@@ -153,6 +153,29 @@ function isEditableElement(el: EventTarget | null): boolean {
   return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
 }
 
+interface ViewportMetrics {
+  width: number;
+  height: number; // layout viewport height
+  vvTop: number; // visual viewport top offset relative to layout viewport
+  vvHeight: number; // visual viewport visible height (excludes virtual keyboard on iOS/Chrome)
+  keyboardInset: number; // distance from visual viewport bottom to layout viewport bottom
+}
+
+function readViewportMetrics(): ViewportMetrics {
+  if (typeof window === 'undefined') {
+    return { width: 1024, height: 768, vvTop: 0, vvHeight: 768, keyboardInset: 0 };
+  }
+  const layoutHeight = window.innerHeight;
+  const vv = window.visualViewport;
+  const width = vv ? vv.width : window.innerWidth;
+  const vvTop = vv ? vv.offsetTop : 0;
+  const vvHeight = vv ? vv.height : layoutHeight;
+  const rawInset = layoutHeight - (vvTop + vvHeight);
+  // Ignore tiny sub-pixel or browser-chrome rounding deltas
+  const keyboardInset = rawInset > 2 ? Math.round(rawInset) : 0;
+  return { width, height: layoutHeight, vvTop, vvHeight, keyboardInset };
+}
+
 export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
   step,
   stepIndex,
@@ -162,20 +185,30 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
   onSkip,
 }) => {
   const [targetRect, setTargetRect] = useState<SpotlightRect | null>(null);
+  const [focusedRect, setFocusedRect] = useState<DOMRect | null>(null);
+  const [isInputFocused, setIsInputFocused] = useState<boolean>(false);
   const [tooltipSize, setTooltipSize] = useState<{ width: number; height: number }>({
     width: 360,
     height: 220,
   });
-  const [viewport, setViewport] = useState<{ width: number; height: number }>(() => ({
-    width: typeof window !== 'undefined' ? window.innerWidth : 1024,
-    height: typeof window !== 'undefined' ? window.innerHeight : 768,
-  }));
+  const [viewport, setViewport] = useState<ViewportMetrics>(readViewportMetrics);
 
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const activeElRef = useRef<HTMLElement | null>(null);
 
   const measureTarget = useCallback(() => {
-    setViewport({ width: window.innerWidth, height: window.innerHeight });
+    const metrics = readViewportMetrics();
+    setViewport(metrics);
+
+    const active = document.activeElement;
+    if (isEditableElement(active) && active instanceof HTMLElement) {
+      setIsInputFocused(true);
+      setFocusedRect(active.getBoundingClientRect());
+    } else {
+      setIsInputFocused(false);
+      setFocusedRect(null);
+    }
+
     const el = document.querySelector(`[data-tour="${step.target}"]`) as HTMLElement | null;
     activeElRef.current = el;
     if (!el) {
@@ -267,16 +300,32 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
     };
   }, [step.id, step.target, step.scrollBlock, measureTarget]);
 
-  // Keep spotlight locked to target on scroll/resize/layout changes
+  // Keep spotlight and tooltip locked to target on scroll/resize/virtual keyboard changes
   useEffect(() => {
+    const timers: number[] = [];
     const onUpdate = () => measureTarget();
+    const onFocusChange = () => {
+      measureTarget();
+      timers.push(window.setTimeout(measureTarget, 150));
+      timers.push(window.setTimeout(measureTarget, 380));
+    };
+    const vv = window.visualViewport;
     window.addEventListener('resize', onUpdate);
     window.addEventListener('scroll', onUpdate, true);
+    window.addEventListener('focusin', onFocusChange);
+    window.addEventListener('focusout', onFocusChange);
+    vv?.addEventListener('resize', onUpdate);
+    vv?.addEventListener('scroll', onUpdate);
     const interval = window.setInterval(onUpdate, 250);
     return () => {
       window.removeEventListener('resize', onUpdate);
       window.removeEventListener('scroll', onUpdate, true);
+      window.removeEventListener('focusin', onFocusChange);
+      window.removeEventListener('focusout', onFocusChange);
+      vv?.removeEventListener('resize', onUpdate);
+      vv?.removeEventListener('scroll', onUpdate);
       window.clearInterval(interval);
+      timers.forEach((id) => window.clearTimeout(id));
     };
   }, [measureTarget]);
 
@@ -316,34 +365,91 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
   const isNarrow = viewport.width < 640;
   const bottomSafe = getBottomSafeOffset();
   const headerBottom = getStickyHeaderBottom();
+  const vvTop = viewport.vvTop;
+  const vvBottom = viewport.vvTop + viewport.vvHeight;
+  const keyboardInset = viewport.keyboardInset;
+  const keyboardLikelyOpen =
+    keyboardInset > 80 || (isNarrow && isInputFocused && viewport.vvHeight < 560);
 
   const maxCardWidth = Math.min(380, viewport.width - VIEWPORT_MARGIN * 2);
 
   let tooltipStyle: React.CSSProperties;
   if (!targetRect || isNarrow) {
-    // Dock cleanly near bottom on phones (above mobile nav bar) unless target sits right at the bottom
-    const targetInLowerHalf =
-      targetRect !== null && targetRect.top > viewport.height * 0.52 && targetRect.height < viewport.height * 0.4;
-    if (targetInLowerHalf && isNarrow) {
-      tooltipStyle = {
-        top: Math.max(VIEWPORT_MARGIN, headerBottom + 8),
-        left: VIEWPORT_MARGIN,
-        right: VIEWPORT_MARGIN,
-      };
+    const narrowBottom = keyboardLikelyOpen
+      ? keyboardInset + 8
+      : 'calc(env(safe-area-inset-bottom, 0px) + 8px)';
+
+    if (isNarrow && keyboardLikelyOpen) {
+      const gap = 10;
+      const focusCenterY = focusedRect
+        ? focusedRect.top + focusedRect.height / 2
+        : targetRect
+          ? targetRect.top + targetRect.height / 2
+          : vvTop + viewport.vvHeight / 2;
+      const vvMidY = vvTop + viewport.vvHeight / 2;
+
+      if (targetRect) {
+        const spaceBelowTarget = vvBottom - 8 - (targetRect.top + targetRect.height);
+        const spaceAboveTarget = targetRect.top - (vvTop + 8);
+        if (spaceBelowTarget >= tooltipSize.height + gap && focusCenterY <= vvMidY) {
+          tooltipStyle = {
+            top: targetRect.top + targetRect.height + gap,
+            left: 8,
+            right: 8,
+          };
+        } else if (spaceAboveTarget >= tooltipSize.height + gap) {
+          tooltipStyle = {
+            top: Math.max(vvTop + 8, targetRect.top - tooltipSize.height - gap),
+            left: 8,
+            right: 8,
+          };
+        } else if (focusCenterY > vvMidY) {
+          tooltipStyle = {
+            top: vvTop + 8,
+            left: 8,
+            right: 8,
+          };
+        } else {
+          tooltipStyle = {
+            bottom: narrowBottom,
+            left: 8,
+            right: 8,
+          };
+        }
+      } else {
+        tooltipStyle =
+          focusCenterY > vvMidY
+            ? { top: vvTop + 8, left: 8, right: 8 }
+            : { bottom: narrowBottom, left: 8, right: 8 };
+      }
     } else {
-      tooltipStyle = {
-        bottom: isNarrow ? 'calc(env(safe-area-inset-bottom, 0px) + 8px)' : bottomSafe + 4,
-        left: isNarrow
-          ? 8
-          : Math.max(VIEWPORT_MARGIN, (viewport.width - maxCardWidth) / 2),
-        right: isNarrow ? 8 : undefined,
-        width: isNarrow ? undefined : maxCardWidth,
-      };
+      // Dock cleanly near bottom on phones (partially covering bottom nav) unless target sits right at the bottom
+      const targetInLowerHalf =
+        targetRect !== null &&
+        targetRect.top > vvTop + viewport.vvHeight * 0.52 &&
+        targetRect.height < viewport.vvHeight * 0.4;
+      if (targetInLowerHalf && isNarrow) {
+        tooltipStyle = {
+          top: Math.max(vvTop + VIEWPORT_MARGIN, headerBottom + 8),
+          left: 8,
+          right: 8,
+        };
+      } else {
+        tooltipStyle = {
+          bottom: isNarrow ? narrowBottom : bottomSafe + 4,
+          left: isNarrow
+            ? 8
+            : Math.max(VIEWPORT_MARGIN, (viewport.width - maxCardWidth) / 2),
+          right: isNarrow ? 8 : undefined,
+          width: isNarrow ? undefined : maxCardWidth,
+        };
+      }
     }
   } else {
     const gap = 14;
-    const spaceBelow = viewport.height - bottomSafe - (targetRect.top + targetRect.height);
-    const spaceAbove = targetRect.top - VIEWPORT_MARGIN;
+    const effectiveBottom = keyboardLikelyOpen ? vvBottom - 8 : vvBottom - bottomSafe;
+    const spaceBelow = effectiveBottom - (targetRect.top + targetRect.height);
+    const spaceAbove = targetRect.top - (vvTop + VIEWPORT_MARGIN);
     const spaceRight = viewport.width - VIEWPORT_MARGIN - (targetRect.left + targetRect.width);
     const spaceLeft = targetRect.left - VIEWPORT_MARGIN;
 
@@ -360,34 +466,34 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
       };
     } else if (spaceAbove >= tooltipSize.height + gap) {
       tooltipStyle = {
-        top: Math.max(VIEWPORT_MARGIN, targetRect.top - tooltipSize.height - gap),
+        top: Math.max(vvTop + VIEWPORT_MARGIN, targetRect.top - tooltipSize.height - gap),
         left: centeredLeft,
         width: maxCardWidth,
       };
     } else if (spaceRight >= maxCardWidth + gap) {
       const clampedTop = Math.min(
-        viewport.height - bottomSafe - tooltipSize.height,
-        Math.max(headerBottom + 12, targetRect.top + 8)
+        effectiveBottom - tooltipSize.height,
+        Math.max(vvTop + 12, headerBottom + 12, targetRect.top + 8)
       );
       tooltipStyle = {
-        top: clampedTop,
+        top: Math.max(vvTop + 8, clampedTop),
         left: targetRect.left + targetRect.width + gap,
         width: maxCardWidth,
       };
     } else if (spaceLeft >= maxCardWidth + gap) {
       const clampedTop = Math.min(
-        viewport.height - bottomSafe - tooltipSize.height,
-        Math.max(headerBottom + 12, targetRect.top + 8)
+        effectiveBottom - tooltipSize.height,
+        Math.max(vvTop + 12, headerBottom + 12, targetRect.top + 8)
       );
       tooltipStyle = {
-        top: clampedTop,
+        top: Math.max(vvTop + 8, clampedTop),
         left: targetRect.left - maxCardWidth - gap,
         width: maxCardWidth,
       };
     } else {
-      // Very tall section spanning most of the viewport: dock cleanly at bottom-right
+      // Very tall section spanning most of the viewport: dock cleanly above keyboard/bottom-right
       tooltipStyle = {
-        bottom: VIEWPORT_MARGIN + 8,
+        bottom: keyboardLikelyOpen ? keyboardInset + 8 : VIEWPORT_MARGIN + 8,
         right: VIEWPORT_MARGIN + 8,
         width: maxCardWidth,
       };

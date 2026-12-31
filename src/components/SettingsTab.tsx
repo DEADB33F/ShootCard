@@ -4,7 +4,7 @@ import type { UpdateCheckStatus } from '../hooks/useAppUpdater';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { ThemeMode } from '../types/gamebook';
 import type { GameBookBackupPayload } from '../utils/storage';
-import { CloudBackupSection } from './CloudBackupSection';
+import { CloudBackupSection, type DriveSyncUIState } from './CloudBackupSection';
 import { PWAInstallButton } from './PWAStatus';
 
 interface SettingsTabProps {
@@ -30,6 +30,7 @@ interface SettingsTabProps {
   onApplyUpdate: () => void;
   onClearCacheAndReload: () => void;
   pwaInstall: PWAInstallState;
+  driveSync: DriveSyncUIState;
 }
 
 const THEME_OPTIONS: Array<{
@@ -65,6 +66,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onApplyUpdate,
   onClearCacheAndReload,
   pwaInstall,
+  driveSync,
 }) => {
   const backupInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -128,10 +130,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <CloudBackupSection
             savedCount={savedDaysCount}
             buildCurrentBackup={buildCurrentBackup}
-            onBackupLoaded={onBackupLoaded}
             onExportLocalFile={onExportLocalFile}
             onImportLocalFile={() => backupInputRef.current?.click()}
             onNotify={onNotify}
+            driveSync={driveSync}
           />
         </div>
 

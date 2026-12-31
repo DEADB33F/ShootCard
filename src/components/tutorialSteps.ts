@@ -122,9 +122,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     tab: 'summary',
     sectionLabel: 'Season Summary',
     target: 'regular-guns',
-    title: 'Manage regular guns & syndicate',
+    title: 'Manage regular guns & syndicate members',
     description:
-      'If you have a regular team add them here (used for autocomplete and bulk adding names)*',
+      'If you have a regular team add them here (used for autocomplete and bulk adding names)',
     scrollBlock: 'center',
   },
   {

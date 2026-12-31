@@ -57,12 +57,14 @@ interface WatermarkControlsProps {
   draft: ShootDayDraft;
   onChange: (updater: (prev: ShootDayDraft) => ShootDayDraft) => void;
   focusSignal?: WatermarkFocusSignal | null;
+  hideHeading?: boolean;
 }
 
 export const WatermarkControls: React.FC<WatermarkControlsProps> = ({
   draft,
   onChange,
   focusSignal = null,
+  hideHeading = false,
 }) => {
   const leftInputRef = useRef<HTMLInputElement | null>(null);
   const rightInputRef = useRef<HTMLInputElement | null>(null);
@@ -144,14 +146,16 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          Panel Watermarks
-        </h3>
-        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Pick from the example library or upload custom images.
-        </p>
-      </div>
+      {!hideHeading && (
+        <div>
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            Panel Watermarks
+          </h3>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            Pick from the example library or upload custom images.
+          </p>
+        </div>
+      )}
 
       {uploadError && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">

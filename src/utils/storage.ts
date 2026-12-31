@@ -22,6 +22,11 @@ export const STORAGE_KEYS = {
   SEASON_APPEARANCE: 'gamebook_season_appearance_v1',
   THEME_MODE: 'gamebook_theme_mode_v1',
   TUTORIAL_STATUS: 'gamebook_tutorial_status_v1',
+  DRIVE_AUTO_SYNC: 'gamebook_drive_auto_sync_v1',
+  DRIVE_LAST_SYNCED_AT: 'gamebook_drive_last_synced_at_v1',
+  DRIVE_LAST_FILE_ID: 'gamebook_drive_last_file_id_v1',
+  VIEWER_CACHE: 'gamebook_viewer_cache_v1',
+  VIEWER_CONFIG: 'gamebook_viewer_config_v1',
 } as const;
 
 const DB_NAME = 'gamebook_db_v1';

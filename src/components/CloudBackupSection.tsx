@@ -1,39 +1,57 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { type User } from 'firebase/auth';
 import {
+  Check,
   Cloud,
   CloudDownload,
   CloudUpload,
+  Copy,
   Download,
+  ExternalLink,
   FolderOpen,
   Loader2,
   LogOut,
+  RefreshCw,
   Share,
   Upload,
 } from 'lucide-react';
 import {
   DRIVE_BACKUP_FILENAME,
-  DriveAuthError,
   type DriveBackupFileMeta,
-  downloadGameBookDriveBackup,
-  findGameBookDriveBackup,
-  initDriveAuth,
-  signInForGoogleDrive,
-  signOutGoogleDrive,
-  uploadGameBookDriveBackup,
 } from '../utils/googleDrive';
 import type { GameBookBackupPayload } from '../utils/storage';
+import { buildGoogleDriveShareUrl, formatSyncTimeAgo } from '../utils/syncLogic';
+
+export interface DriveSyncUIState {
+  driveUser: User | null;
+  driveToken: string | null;
+  driveMeta: DriveBackupFileMeta | null;
+  isCheckingDrive: boolean;
+  isSigningIn: boolean;
+  isSyncing: 'save' | 'load' | 'auto' | null;
+  autoSyncEnabled: boolean;
+  seasonDirty: boolean;
+  lastSyncedAt: string | null;
+  cloudError: string | null;
+  onSignIn: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onToggleAutoSync: (enabled: boolean) => void;
+  onManualUpload: (existingFileId?: string | null) => Promise<void>;
+  onManualCheckRemote: () => Promise<DriveBackupFileMeta | null>;
+  onLoadFromDrive: () => Promise<void>;
+  onSyncNow: () => Promise<void>;
+}
 
 interface CloudBackupSectionProps {
   savedCount: number;
   buildCurrentBackup: () => GameBookBackupPayload;
-  onBackupLoaded: (payload: GameBookBackupPayload) => void;
   onExportLocalFile: () => void;
   onImportLocalFile: () => void;
   onNotify: (message: string) => void;
+  driveSync: DriveSyncUIState;
 }
 
-function formatDriveTimestamp(iso?: string): string | null {
+function formatDriveTimestamp(iso?: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
@@ -49,175 +67,58 @@ function formatDriveTimestamp(iso?: string): string | null {
 export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
   savedCount,
   buildCurrentBackup,
-  onBackupLoaded,
   onExportLocalFile,
   onImportLocalFile,
   onNotify,
+  driveSync,
 }) => {
-  const [driveUser, setDriveUser] = useState<User | null>(null);
-  const [driveToken, setDriveToken] = useState<string | null>(null);
-  const [driveMeta, setDriveMeta] = useState<DriveBackupFileMeta | null>(null);
-  const [isCheckingDrive, setIsCheckingDrive] = useState<boolean>(false);
-  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
-  const [isSyncing, setIsSyncing] = useState<'save' | 'load' | null>(null);
   const [confirmOverwrite, setConfirmOverwrite] = useState<DriveBackupFileMeta | null>(null);
-  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
-  const refreshDriveMeta = async (token: string) => {
-    setIsCheckingDrive(true);
-    try {
-      const meta = await findGameBookDriveBackup(token);
-      setDriveMeta(meta);
-    } catch (err) {
-      if (err instanceof DriveAuthError) {
-        setDriveUser(null);
-        setDriveToken(null);
-        setDriveMeta(null);
-        setCloudError(err.message);
-      } else {
-        setCloudError(
-          err instanceof Error ? err.message : 'Unable to check Google Drive backup.'
-        );
-      }
-    } finally {
-      setIsCheckingDrive(false);
-    }
-  };
-
-  useEffect(() => {
-    const unsubscribe = initDriveAuth(
-      (user, token) => {
-        setDriveUser(user);
-        setDriveToken(token);
-        void refreshDriveMeta(token);
-      },
-      () => {
-        setDriveUser(null);
-        setDriveToken(null);
-        setDriveMeta(null);
-      }
-    );
-    return unsubscribe;
-  }, []);
-
-  const handleGoogleSignIn = async () => {
-    setCloudError(null);
-    setIsSigningIn(true);
-    try {
-      const { user, accessToken } = await signInForGoogleDrive();
-      setDriveUser(user);
-      setDriveToken(accessToken);
-      await refreshDriveMeta(accessToken);
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Sign-in was cancelled or blocked. Allow pop-ups and try again.';
-      setCloudError(
-        /popup|closed/i.test(msg)
-          ? 'Sign-in was cancelled or blocked. Please allow pop-ups and try again.'
-          : msg
-      );
-    } finally {
-      setIsSigningIn(false);
-    }
-  };
-
-  const handleGoogleSignOut = async () => {
-    setCloudError(null);
-    setConfirmOverwrite(null);
-    await signOutGoogleDrive();
-    setDriveUser(null);
-    setDriveToken(null);
-    setDriveMeta(null);
-  };
-
-  const performDriveUpload = async (existingFileId?: string | null) => {
-    if (!driveToken) return;
-    setCloudError(null);
-    setConfirmOverwrite(null);
-    setIsSyncing('save');
-    try {
-      const payload = buildCurrentBackup();
-      const updatedMeta = await uploadGameBookDriveBackup(
-        driveToken,
-        payload,
-        existingFileId
-      );
-      setDriveMeta(updatedMeta);
-      onNotify(`Saved ${payload.shootDays.length} days to Google Drive`);
-    } catch (err) {
-      if (err instanceof DriveAuthError) {
-        setDriveUser(null);
-        setDriveToken(null);
-        setDriveMeta(null);
-      }
-      setCloudError(
-        err instanceof Error ? err.message : 'Could not save backup to Google Drive.'
-      );
-    } finally {
-      setIsSyncing(null);
-    }
-  };
+  const {
+    driveUser,
+    driveToken,
+    driveMeta,
+    isCheckingDrive,
+    isSigningIn,
+    isSyncing,
+    autoSyncEnabled,
+    seasonDirty,
+    lastSyncedAt,
+    cloudError,
+  } = driveSync;
 
   const handleClickSaveToDrive = async () => {
     if (!driveToken) return;
-    setCloudError(null);
-    setIsSyncing('save');
-    try {
-      const existing = await findGameBookDriveBackup(driveToken);
-      setDriveMeta(existing);
-      if (existing) {
-        // Explicit confirmation required before overwriting an existing Drive file
-        setIsSyncing(null);
-        setConfirmOverwrite(existing);
-        return;
-      }
-    } catch (err) {
-      setIsSyncing(null);
-      if (err instanceof DriveAuthError) {
-        setDriveUser(null);
-        setDriveToken(null);
-        setDriveMeta(null);
-      }
-      setCloudError(
-        err instanceof Error ? err.message : 'Could not check Google Drive before saving.'
-      );
+    const existing = await driveSync.onManualCheckRemote();
+    if (existing) {
+      setConfirmOverwrite(existing);
       return;
     }
-    await performDriveUpload(null);
+    await driveSync.onManualUpload(null);
   };
 
-  const handleLoadFromDrive = async () => {
-    if (!driveToken) return;
-    setCloudError(null);
+  const handleConfirmOverwrite = async () => {
+    if (!confirmOverwrite) return;
+    const targetId = confirmOverwrite.id;
     setConfirmOverwrite(null);
-    setIsSyncing('load');
+    await driveSync.onManualUpload(targetId);
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!driveMeta?.id) return;
+    const shareUrl = driveMeta.webViewLink || buildGoogleDriveShareUrl(driveMeta.id);
     try {
-      const meta = driveMeta ?? (await findGameBookDriveBackup(driveToken));
-      setDriveMeta(meta);
-      if (!meta) {
-        setCloudError(`No ${DRIVE_BACKUP_FILENAME} backup found in your Google Drive yet.`);
-        return;
-      }
-      const payload = await downloadGameBookDriveBackup(driveToken, meta.id);
-      onBackupLoaded(payload);
-    } catch (err) {
-      if (err instanceof DriveAuthError) {
-        setDriveUser(null);
-        setDriveToken(null);
-        setDriveMeta(null);
-      }
-      setCloudError(
-        err instanceof Error ? err.message : 'Could not load backup from Google Drive.'
-      );
-    } finally {
-      setIsSyncing(null);
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      onNotify('Copied Google Drive share link');
+      window.setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      onNotify('Could not copy link — copy it directly from Google Drive.');
     }
   };
 
   const handleSaveToICloud = async () => {
-    setCloudError(null);
     const payload = buildCurrentBackup();
     const json = JSON.stringify(payload, null, 2);
     const dateStamp = new Date().toISOString().slice(0, 10);
@@ -243,16 +144,16 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
       }
     }
 
-    // Fallback: download so user can move it into iCloud / Files
     onExportLocalFile();
   };
 
   const formattedModified = formatDriveTimestamp(driveMeta?.modifiedTime);
+  const lastSyncRelative = formatSyncTimeAgo(lastSyncedAt ?? driveMeta?.modifiedTime);
 
   return (
     <div className="mt-3 space-y-3">
       {/* Google Drive Sync */}
-      <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+      <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Cloud className="h-4 w-4 text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
@@ -263,7 +164,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
           {driveUser && (
             <button
               type="button"
-              onClick={() => void handleGoogleSignOut()}
+              onClick={() => void driveSync.onSignOut()}
               className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
             >
               <LogOut className="h-3 w-3" aria-hidden="true" />
@@ -273,24 +174,22 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
         </div>
 
         {!driveUser || !driveToken ? (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Sync with Google Drive.
+              {autoSyncEnabled
+                ? 'Auto-sync is turned on — sign in with Google to check for updates and keep your Drive file synced.'
+                : 'Sync your gamebook across devices and share a read-only link with GameBook Viewer.'}
             </p>
             <button
               type="button"
               disabled={isSigningIn}
-              onClick={() => void handleGoogleSignIn()}
+              onClick={() => void driveSync.onSignIn()}
               className="inline-flex min-h-[40px] items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white px-4 py-2 text-xs font-medium text-[#1F1F1F] transition-colors hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-500 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:bg-zinc-800"
             >
               {isSigningIn ? (
                 <Loader2 className="h-4 w-4 animate-spin text-zinc-600 dark:text-zinc-300" aria-hidden="true" />
               ) : (
-                <svg
-                  className="h-4 w-4 shrink-0"
-                  viewBox="0 0 48 48"
-                  aria-hidden="true"
-                >
+                <svg className="h-4 w-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                   <path
                     fill="#EA4335"
                     d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
@@ -313,28 +212,70 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
             </button>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="text-xs text-zinc-600 dark:text-zinc-300">
               <span className="font-medium text-zinc-900 dark:text-zinc-100">
                 {driveUser.email}
               </span>
-              {isCheckingDrive ? (
-                <span className="ml-2 text-zinc-500 dark:text-zinc-400">· Checking backup…</span>
-              ) : formattedModified ? (
+              {isCheckingDrive || isSyncing === 'auto' ? (
+                <span className="ml-2 text-zinc-500 dark:text-zinc-400">· Syncing…</span>
+              ) : seasonDirty && autoSyncEnabled ? (
+                <span className="ml-2 text-amber-700 dark:text-amber-400">
+                  · Season changes pending sync
+                </span>
+              ) : lastSyncRelative ? (
                 <span className="ml-2 text-zinc-500 dark:text-zinc-400">
-                  · Last saved {formattedModified}
+                  · Last synced {lastSyncRelative}
                 </span>
               ) : (
                 <span className="ml-2 text-zinc-500 dark:text-zinc-400">· No Drive backup yet</span>
               )}
             </div>
 
+            {/* Auto-Sync toggle */}
+            <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-zinc-200 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="min-w-0">
+                <span className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  Auto-sync with Google Drive
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  Syncs new and edited days automatically, checks Drive on open, and batches live
+                  season data edits every 25 seconds.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoSyncEnabled}
+                onChange={(e) => driveSync.onToggleAutoSync(e.target.checked)}
+                className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded border-zinc-300 text-blue-700 focus:ring-blue-700 dark:border-zinc-600 dark:bg-zinc-800"
+              />
+            </label>
+
             <div className="flex flex-wrap items-center gap-2">
+              {autoSyncEnabled && (
+                <button
+                  type="button"
+                  disabled={isSyncing !== null}
+                  onClick={() => void driveSync.onSyncNow()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+                >
+                  {isSyncing === 'auto' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Sync Now
+                </button>
+              )}
               <button
                 type="button"
                 disabled={isSyncing !== null}
                 onClick={() => void handleClickSaveToDrive()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-60 whitespace-nowrap ${
+                  autoSyncEnabled
+                    ? 'border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800'
+                    : 'bg-blue-700 text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500'
+                }`}
               >
                 {isSyncing === 'save' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -346,7 +287,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
               <button
                 type="button"
                 disabled={isSyncing !== null || (!driveMeta && !isCheckingDrive)}
-                onClick={() => void handleLoadFromDrive()}
+                onClick={() => void driveSync.onLoadFromDrive()}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
               >
                 {isSyncing === 'load' ? (
@@ -359,6 +300,39 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
             </div>
           </div>
         )}
+
+        {/* Companion GameBook Viewer link & share link helper */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-2.5 dark:border-zinc-700/80">
+          <div className="min-w-0 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <span className="font-medium text-zinc-700 dark:text-zinc-200">
+              GameBook Viewer
+            </span>
+            <span> · Share your Drive file link for read-only viewing</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {driveMeta?.id && (
+              <button
+                type="button"
+                onClick={() => void handleCopyShareLink()}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              >
+                {copiedLink ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {copiedLink ? 'Copied' : 'Copy Drive Link'}
+              </button>
+            )}
+            <a
+              href="./viewer/"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50 whitespace-nowrap dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              Open Viewer
+            </a>
+          </div>
+        </div>
 
         {confirmOverwrite && (
           <div
@@ -374,7 +348,7 @@ export const CloudBackupSection: React.FC<CloudBackupSectionProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => void performDriveUpload(confirmOverwrite.id)}
+                onClick={() => void handleConfirmOverwrite()}
                 className="min-h-[34px] rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
               >
                 Confirm Overwrite

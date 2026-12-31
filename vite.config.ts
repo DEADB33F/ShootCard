@@ -17,7 +17,7 @@ export default defineConfig(() => {
       VitePWA({
         injectRegister: false,
         registerType: 'prompt',
-        includeAssets: ['favicon-pheasant.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['favicon-pheasant.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'viewer/manifest.webmanifest'],
         manifest: {
           id: './',
           name: 'GameBook App',
@@ -50,7 +50,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
@@ -117,6 +117,14 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          viewer: path.resolve(__dirname, 'viewer/index.html'),
+        },
       },
     },
     server: {

@@ -27,7 +27,12 @@ import {
   TutorialWelcomeModal,
 } from './components/TutorialWizard';
 import { AppUpdateBanner, OfflineIndicator } from './components/PWAStatus';
+import {
+  RemoteDuplicateWarningModal,
+  StartupConflictsModal,
+} from './components/SyncConflictModal';
 import { useAppUpdater } from './hooks/useAppUpdater';
+import { useDriveSync } from './hooks/useDriveSync';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { PrintDeck } from './components/PrintDeck';
 import { SeasonSummaryPrintSheet } from './components/SeasonSummaryPrintSheet';
@@ -148,6 +153,7 @@ export default function App() {
     editingDayId: string | null;
   } | null>(null);
 
+  const [storageReady, setStorageReady] = useState<boolean>(false);
   const storageReadyRef = React.useRef<boolean>(false);
   const isPrintingRef = React.useRef<boolean>(false);
   const quickPhotoInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -158,6 +164,23 @@ export default function App() {
   const { addImageFromFile } = useCustomImageLibrary();
   const appUpdater = useAppUpdater();
   const pwaInstall = usePWAInstall();
+
+  const driveSync = useDriveSync({
+    storageReady,
+    shootDays,
+    draft,
+    activeSeasonLabel,
+    releasedBySeason,
+    regularGunsBySeason,
+    onApplyShootDays: setShootDays,
+    onApplyReleased: setReleasedBySeason,
+    onApplyRegularGuns: setRegularGunsBySeason,
+    onLoadBackupIntoPending: (payload) => {
+      setBackupError(null);
+      setPendingBackup(payload);
+    },
+    onNotify: (msg) => setSaveNotice(msg),
+  });
 
   // Close the season list dropdown on outside click
   useEffect(() => {
@@ -284,6 +307,7 @@ export default function App() {
       }
 
       storageReadyRef.current = true;
+      setStorageReady(true);
 
       // Prompt brand-new users once after hydration completes
       let storedTutorialStatus: string | null = null;
@@ -666,7 +690,10 @@ export default function App() {
     setSaveNotice('Create New');
   };
 
-  const performSaveNewDay = (seasonOverride?: string) => {
+  const performSaveNewDay = (
+    seasonOverride?: string,
+    syncOptions?: { skipRemoteSync?: boolean; targetRemoteId?: string | null; overwriteMatching?: boolean }
+  ) => {
     const season = (seasonOverride ?? activeSeasonLabel).trim();
     if (!season) return;
     const record: ShootDayRecord = {
@@ -691,6 +718,13 @@ export default function App() {
     setDuplicateMatches([]);
     setSaveNotice(`Saved to "${season}"`);
 
+    if (!syncOptions?.skipRemoteSync) {
+      void driveSync.syncSavedDayToDrive(record, {
+        overwriteMatching: Boolean(syncOptions?.overwriteMatching),
+        targetRemoteId: syncOptions?.targetRemoteId ?? null,
+      });
+    }
+
     // Auto-advance straight to Card Preview when user clicks Save Day on tutorial Step 5
     if (
       tutorialPhase === 'running' &&
@@ -708,12 +742,31 @@ export default function App() {
     const season = resolveSeasonNameForSave();
     if (!season) return;
     if (tutorialPhase === 'running' && !tutorialSampleDayId) {
-      performSaveNewDay(season);
+      performSaveNewDay(season, { skipRemoteSync: true });
       return;
     }
     const matches = findSavedDaysWithMatchingDate(shootDays, draft.shootDate, editingDayId);
     if (matches.length > 0) {
       setDuplicateMatches(matches);
+      return;
+    }
+    const candidateRecord: ShootDayRecord = {
+      id: `day-${Date.now()}`,
+      seasonLabel: season,
+      updatedAt: new Date().toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+      draft,
+    };
+    if (driveSync.uiState.autoSyncEnabled && driveSync.uiState.driveToken) {
+      void (async () => {
+        const result = await driveSync.checkNewDayAgainstRemote(candidateRecord, season);
+        if (result === 'proceed') {
+          performSaveNewDay(season);
+        }
+      })();
       return;
     }
     performSaveNewDay(season);
@@ -722,25 +775,23 @@ export default function App() {
   const handleOverwriteDuplicateDay = (targetId: string) => {
     const season = resolveSeasonNameForSave();
     if (!season) return;
+    const updatedRecord: ShootDayRecord = {
+      id: targetId,
+      seasonLabel: season,
+      updatedAt: new Date().toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+      draft,
+    };
     setShootDays((prev) =>
-      prev.map((day) =>
-        day.id === targetId
-          ? {
-              ...day,
-              seasonLabel: season,
-              updatedAt: new Date().toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              }),
-              draft,
-            }
-          : day
-      )
+      prev.map((day) => (day.id === targetId ? updatedRecord : day))
     );
     setEditingDayId(targetId);
     setDuplicateMatches([]);
     setSaveNotice(`Updated existing entry (${season})`);
+    void driveSync.syncSavedDayToDrive(updatedRecord, { overwriteMatching: true });
   };
 
   const handleUpdateSavedDay = () => {
@@ -750,23 +801,21 @@ export default function App() {
     }
     const season = resolveSeasonNameForSave();
     if (!season) return;
+    const updatedRecord: ShootDayRecord = {
+      id: editingDayId,
+      seasonLabel: season,
+      updatedAt: new Date().toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+      draft,
+    };
     setShootDays((prev) =>
-      prev.map((day) =>
-        day.id === editingDayId
-          ? {
-              ...day,
-              seasonLabel: season,
-              updatedAt: new Date().toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              }),
-              draft,
-            }
-          : day
-      )
+      prev.map((day) => (day.id === editingDayId ? updatedRecord : day))
     );
     setSaveNotice('Changes saved');
+    void driveSync.syncSavedDayToDrive(updatedRecord, { overwriteMatching: true });
 
     if (
       tutorialPhase === 'running' &&
@@ -1596,6 +1645,35 @@ export default function App() {
 
         {/* Main Workspace */}
         <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:pt-6">
+          {driveSync.showReconnectBanner && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              <span className="min-w-0 flex-1">
+                Auto-sync is on — reconnect Google Drive to check for updates from other devices.
+              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={driveSync.uiState.isSigningIn}
+                  onClick={() => void driveSync.uiState.onSignIn()}
+                  className="inline-flex min-h-[34px] items-center rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap dark:bg-blue-600 dark:hover:bg-blue-500"
+                >
+                  {driveSync.uiState.isSigningIn ? 'Connecting…' : 'Reconnect'}
+                </button>
+                <button
+                  type="button"
+                  onClick={driveSync.dismissReconnectBanner}
+                  aria-label="Dismiss reconnect notice"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {tutorialNotice && (
             <div
               role="status"
@@ -1732,6 +1810,7 @@ export default function App() {
               onApplyUpdate={() => void appUpdater.applyUpdate()}
               onClearCacheAndReload={() => void appUpdater.clearCacheAndReload()}
               pwaInstall={pwaInstall}
+              driveSync={driveSync.uiState}
             />
           )}
         </main>
@@ -1781,6 +1860,43 @@ export default function App() {
         onAddExtra={() => {
           const season = resolveSeasonNameForSave();
           if (season) performSaveNewDay(season);
+        }}
+      />
+
+      {/* Startup Google Drive sync conflict resolver */}
+      <StartupConflictsModal
+        isOpen={driveSync.startupConflicts.length > 0}
+        conflicts={driveSync.startupConflicts}
+        newMergedCount={driveSync.startupNewMergedCount}
+        onResolveAll={(choices) => void driveSync.resolveStartupConflicts(choices)}
+        onCancel={driveSync.dismissStartupConflicts}
+      />
+
+      {/* New day remote duplicate warning */}
+      <RemoteDuplicateWarningModal
+        isOpen={Boolean(driveSync.pendingNewDayConflict)}
+        dateLabel={
+          driveSync.pendingNewDayConflict?.draftRecord.draft.shootDate.trim() || 'this date'
+        }
+        seasonLabel={driveSync.pendingNewDayConflict?.season ?? activeSeasonLabel}
+        matches={driveSync.pendingNewDayConflict?.matches ?? []}
+        onCancel={driveSync.clearPendingNewDayConflict}
+        onOverwriteRemote={(targetRemoteId) => {
+          const pending = driveSync.pendingNewDayConflict;
+          driveSync.clearPendingNewDayConflict();
+          if (pending) {
+            performSaveNewDay(pending.season, {
+              targetRemoteId,
+              overwriteMatching: true,
+            });
+          }
+        }}
+        onAddExtra={() => {
+          const pending = driveSync.pendingNewDayConflict;
+          driveSync.clearPendingNewDayConflict();
+          if (pending) {
+            performSaveNewDay(pending.season, { overwriteMatching: false });
+          }
         }}
       />
 
